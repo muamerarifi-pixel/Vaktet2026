@@ -553,13 +553,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    DhikrPill(
-                                      state: c.dhikr,
-                                      enabled: c.on(Feature.dhikrTap),
-                                      haptics: c.on(Feature.haptics),
-                                      onSwitchMode: c.nextDhikrMode,
-                                      onReset: c.resetDhikr,
-                                    ),
                                     if (alarm != null) ...[HomeAlarm(alarm: alarm), const SizedBox(height: 8)],
                                     if (second != null) ...[second, const SizedBox(height: 4)],
                                     if (nafile != null) ...[SmallLine(text: nafile.text), const SizedBox(height: 4)],
@@ -568,6 +561,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                        Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: bottomInset + 14 + (hints ? 44 : 0) + (nafile != null ? 24 : 0) + (second != null ? 24 : 0) + (alarm != null ? 48 : 0),
+                          child: FadeTransition(
+                            opacity: fadeOut,
+                            child: Center(
+                              child: DhikrPill(
+                                state: c.dhikr,
+                                enabled: c.on(Feature.dhikrTap),
+                                haptics: c.on(Feature.haptics),
+                                onSwitchMode: c.nextDhikrMode,
+                                onReset: c.resetDhikr,
+                              ),
+                            ),
                           ),
                         ),
                         Positioned.fill(

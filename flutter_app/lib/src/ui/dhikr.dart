@@ -267,8 +267,8 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
           offset: _visible ? Offset.zero : const Offset(0, 0.22),
           duration: _visible ? const Duration(milliseconds: 240) : const Duration(milliseconds: 380),
           curve: Curves.easeOutCubic,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: AnimatedBuilder(
               animation: _pulse,
               builder: (context, child) {
