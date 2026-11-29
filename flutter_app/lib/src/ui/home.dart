@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../logic/format.dart';
 import '../state/app_controller.dart';
 import 'colors.dart';
+import 'dhikr.dart';
 import 'finger.dart';
 import 'month_view.dart';
 import 'next_card.dart';
@@ -16,7 +17,6 @@ import 'settings.dart';
 import 'sky.dart';
 import 'svg_icon.dart';
 import 'text.dart';
-import 'touch_ripples.dart';
 import 'tree_interaction.dart';
 import 'today_view.dart';
 import 'widgets.dart';
@@ -103,7 +103,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.stop();
-    TouchRipples.shared.clear();
     TreeInteraction.shared.clear();
     _sky.release(this);
     _follow.dispose();
@@ -120,7 +119,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       if (!_resumed) setState(() => _resumed = true);
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       widget.controller.stop();
-      TouchRipples.shared.clear();
       TreeInteraction.shared.clear();
       _sky.release(this);
       if (_resumed) setState(() => _resumed = false);
@@ -460,24 +458,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
         },
         child: child!,
       ),
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (event) {
-          if (_sheet.value > 0) return;
-          if (!c.on(Feature.touchRipples) || MediaQuery.disableAnimationsOf(context)) return;
-          final size = MediaQuery.sizeOf(context);
-          final isTreeTap = c.on(Feature.landscape) && TreeInteraction.isTreeHit(event.localPosition, size);
-          TouchRipples.shared.pointerDown(
-            event.pointer,
-            event.localPosition,
-            haptics: c.on(Feature.haptics),
-            isTreeTap: isTreeTap,
-          );
-        },
-        onPointerMove: (event) => TouchRipples.shared.pointerMove(event.pointer, event.localPosition),
-        onPointerUp: (event) => TouchRipples.shared.pointerUp(event.pointer),
-        onPointerCancel: (event) => TouchRipples.shared.pointerCancel(event.pointer),
-        child: GestureDetector(
+      child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onVerticalDragDown: _downVertical,
         onVerticalDragStart: _startVerticalDrag,
@@ -492,8 +473,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
             TreeInteraction.shared.tap(details.localPosition, size, c.model.scene, isDay: isDay);
           }
         },
-        onTap: () {
-          if (_sheet.value > 0) _settleSheet(false);
+        onTapUp: (details) {
+          if (_sheet.value > 0) {
+            _settleSheet(false);
+            return;
+          }
+          if (!c.on(Feature.dhikrTap)) return;
+          final size = MediaQuery.sizeOf(context);
+          if (c.on(Feature.landscape) && TreeInteraction.isTreeHit(details.localPosition, size)) return;
+          final hit = c.tapDhikr();
+          if (c.on(Feature.haptics)) {
+            switch (hit) {
+              case DhikrMilestone.complete100:
+                HapticFeedback.heavyImpact();
+              case DhikrMilestone.cycle33:
+                HapticFeedback.mediumImpact();
+              case DhikrMilestone.none:
+                HapticFeedback.selectionClick();
+            }
+          }
         },
         child: BackdropGroup(
           backdropKey: _backdrop,
@@ -555,6 +553,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    DhikrPill(
+                                      state: c.dhikr,
+                                      enabled: c.on(Feature.dhikrTap),
+                                      haptics: c.on(Feature.haptics),
+                                      onSwitchMode: c.nextDhikrMode,
+                                      onReset: c.resetDhikr,
+                                    ),
                                     if (alarm != null) ...[HomeAlarm(alarm: alarm), const SizedBox(height: 8)],
                                     if (second != null) ...[second, const SizedBox(height: 4)],
                                     if (nafile != null) ...[SmallLine(text: nafile.text), const SizedBox(height: 4)],
@@ -618,7 +623,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
             ],
           ),
         ),
-      ),
       ),
     );
   }

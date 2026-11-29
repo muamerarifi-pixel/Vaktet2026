@@ -12,7 +12,6 @@ import 'colors.dart';
 import 'landscape.dart';
 import 'sky_info.dart';
 import 'text.dart';
-import 'touch_ripples.dart';
 import 'tree_interaction.dart';
 
 /// How the sky card is shown.
@@ -1556,18 +1555,6 @@ class SkyCard extends StatelessWidget {
         if (full && options.landscape)
           Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: painter(SkyLayer.tree)))),
         Positioned.fill(child: StillSky(painters: [painter(SkyLayer.front)])),
-        if (full)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: TouchRipplePainter(phase: model.phase, dark: dark),
-                  ),
-                ),
-              ),
-            ),
-          ),
         child,
         if (nowFn != null && model.isToday)
           Positioned.fill(
