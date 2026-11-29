@@ -1,8 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vaktet/src/logic/prayer.dart';
 import 'package:vaktet/src/state/app_controller.dart';
 import 'package:vaktet/src/ui/dhikr.dart';
+import 'package:vaktet/src/ui/sky.dart' show SkyClock;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -146,6 +150,49 @@ void main() {
       expect(opacity().opacity, 0.0);
 
       c.dispose();
+    });
+
+    test('DhikrWaterRipples spawns subtle ripples, paints cleanly, caps count, and releases SkyClock on clear', () {
+      final ripples = DhikrWaterRipples.shared;
+      ripples.clear();
+      expect(ripples.hasActive, isFalse);
+      expect(SkyClock.shared.isHeldBy(ripples), isFalse);
+
+      ripples.spawn(const Offset(180, 320));
+      expect(ripples.hasActive, isTrue);
+      expect(ripples.activeCount, 1);
+      expect(SkyClock.shared.isHeldBy(ripples), isTrue);
+
+      ripples.spawn(const Offset(200, 340), milestone: DhikrMilestone.cycle33);
+      ripples.spawn(const Offset(220, 360), milestone: DhikrMilestone.complete100);
+      expect(ripples.activeCount, 3);
+
+      // Paint across all sky phases (light & dark) without throwing
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      final t0 = SkyClock.shared.seconds;
+      for (final phase in SkyPhase.values) {
+        ripples.paint(canvas, const Size(400, 800), t0 + 0.25, phase);
+        ripples.paint(canvas, const Size(400, 800), t0 + 0.60, phase, dark: true);
+      }
+      recorder.endRecording().dispose();
+
+      // Cap rapid taps at 10 active ripples
+      for (var i = 0; i < 15; i++) {
+        ripples.spawn(Offset(100.0 + i * 5, 300.0));
+      }
+      expect(ripples.activeCount, 10);
+
+      // Painting after full duration expires all ripples cleanly
+      final rec2 = ui.PictureRecorder();
+      ripples.paint(Canvas(rec2), const Size(400, 800), t0 + 10.0, SkyPhase.night);
+      rec2.endRecording().dispose();
+      expect(ripples.activeCount, 0);
+
+      // Clear releases SkyClock immediately (0-fps idle guarantee)
+      ripples.clear();
+      expect(ripples.hasActive, isFalse);
+      expect(SkyClock.shared.isHeldBy(ripples), isFalse);
     });
   });
 }

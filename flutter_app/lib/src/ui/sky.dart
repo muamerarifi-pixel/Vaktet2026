@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import '../logic/prayer.dart';
 import '../logic/sun_moon.dart';
 import 'colors.dart';
+import 'dhikr.dart' show DhikrWaterRipplePainter;
 import 'landscape.dart';
 import 'sky_info.dart';
 import 'text.dart';
@@ -1555,6 +1556,18 @@ class SkyCard extends StatelessWidget {
         if (full && options.landscape)
           Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: painter(SkyLayer.tree)))),
         Positioned.fill(child: StillSky(painters: [painter(SkyLayer.front)])),
+        if (full)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: DhikrWaterRipplePainter(phase: model.phase, dark: dark),
+                  ),
+                ),
+              ),
+            ),
+          ),
         child,
         if (nowFn != null && model.isToday)
           Positioned.fill(

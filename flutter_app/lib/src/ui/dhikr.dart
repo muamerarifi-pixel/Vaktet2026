@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../logic/prayer.dart';
+import 'colors.dart' show SkyPalette, skyPalettes;
+import 'sky.dart' show SkyClock;
 import 'text.dart';
 
 /// Supported home-screen tap dhikr modes.
@@ -424,4 +429,270 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+class _DhikrWaterRipple {
+  const _DhikrWaterRipple({
+    required this.center,
+    required this.spawnTime,
+    required this.duration,
+    required this.startRadius,
+    required this.maxRadius,
+    required this.milestone,
+  });
+
+  final Offset center;
+  final double spawnTime;
+  final double duration;
+  final double startRadius;
+  final double maxRadius;
+  final DhikrMilestone milestone;
+}
+
+/// Serene, subtle liquid-water ripples spawned at the fingertip on every home-screen dhikr tap.
+///
+/// Zero idle frame cost: holds [SkyClock.shared] only while at least one ripple is expanding,
+/// and releases immediately once the last ripple finishes dissolving.
+class DhikrWaterRipples extends ChangeNotifier {
+  DhikrWaterRipples._();
+
+  static final DhikrWaterRipples shared = DhikrWaterRipples._();
+
+  static const int _maxRipples = 10;
+
+  final List<_DhikrWaterRipple> _ripples = [];
+  bool _clockHeld = false;
+
+  /// Whether any water ripple is currently expanding.
+  bool get hasActive => _ripples.isNotEmpty;
+
+  /// Active ripple count (exposed for tests).
+  int get activeCount => _ripples.length;
+
+  void _ensureClock() {
+    if (_clockHeld) return;
+    _clockHeld = true;
+    SkyClock.shared.hold(this);
+    SkyClock.shared.addListener(_onTick);
+  }
+
+  void _releaseClock() {
+    if (!_clockHeld) return;
+    _clockHeld = false;
+    SkyClock.shared.removeListener(_onTick);
+    SkyClock.shared.release(this);
+  }
+
+  void _onTick() {
+    final t = SkyClock.shared.seconds;
+    _ripples.removeWhere((r) => t - r.spawnTime > r.duration + 0.36);
+    if (_ripples.isEmpty) {
+      _releaseClock();
+    }
+    notifyListeners();
+  }
+
+  /// Spawns a subtle concentric water ripple at [pos] for a dhikr tap.
+  void spawn(Offset pos, {DhikrMilestone milestone = DhikrMilestone.none}) {
+    final t = SkyClock.shared.seconds;
+    final (duration, startR, maxR) = switch (milestone) {
+      DhikrMilestone.complete100 => (1.85, 6.0, 114.0),
+      DhikrMilestone.cycle33 => (1.60, 5.5, 90.0),
+      DhikrMilestone.none => (1.35, 5.0, 68.0),
+    };
+    if (_ripples.length >= _maxRipples) {
+      _ripples.removeAt(0);
+    }
+    _ripples.add(
+      _DhikrWaterRipple(
+        center: pos,
+        spawnTime: t,
+        duration: duration,
+        startRadius: startR,
+        maxRadius: maxR,
+        milestone: milestone,
+      ),
+    );
+    _ensureClock();
+    notifyListeners();
+  }
+
+  /// Clears all active ripples and releases [SkyClock.shared] immediately (e.g. app pause/dispose).
+  void clear() {
+    final had = _ripples.isNotEmpty || _clockHeld;
+    _ripples.clear();
+    _releaseClock();
+    if (had) notifyListeners();
+  }
+
+  /// Derives serene liquid-surface crest & refraction colors matching the live sky phase.
+  static ({Color crest, Color shimmer, Color core}) paletteFor(
+    SkyPhase phase, {
+    bool dark = false,
+    bool gold = false,
+  }) {
+    if (gold) {
+      const crest = Color(0xFFFFF3D1);
+      const shimmer = Color(0xFFF5D27E);
+      const core = Color(0xFFFFF8E6);
+      if (dark) {
+        return (
+          crest: Color.lerp(crest, const Color(0xFF1A1E28), 0.10)!,
+          shimmer: Color.lerp(shimmer, const Color(0xFF1A1E28), 0.14)!,
+          core: core,
+        );
+      }
+      return (crest: crest, shimmer: shimmer, core: core);
+    }
+
+    final SkyPalette? pal = skyPalettes[phase];
+    final stars = pal?.stars ?? 0.5;
+
+    final Color crest;
+    final Color shimmer;
+    final Color core;
+    if (stars >= 0.65) {
+      // Night: calm moonlit water silver-cyan
+      crest = const Color(0xFFCDE2FC);
+      shimmer = const Color(0xFF88B4E8);
+      core = const Color(0xFFEBF4FF);
+    } else if (stars >= 0.12 || phase == SkyPhase.dawn || phase == SkyPhase.dusk) {
+      // Dawn / Dusk: soft twilight water reflection
+      final sunTint = pal?.sun ?? const Color(0xFFFFD8B0);
+      crest = Color.lerp(const Color(0xFFFFE6CC), sunTint, 0.22)!;
+      shimmer = const Color(0xFFE6B48E);
+      core = const Color(0xFFFFF5E8);
+    } else {
+      // Daytime: crisp glassy aqua-white water surface
+      crest = const Color(0xFFFFFFFF);
+      shimmer = const Color(0xFFCBE6F8);
+      core = const Color(0xFFFFFFFF);
+    }
+
+    if (dark) {
+      return (
+        crest: Color.lerp(crest, const Color(0xFF0E1622), 0.12)!,
+        shimmer: Color.lerp(shimmer, const Color(0xFF0E1622), 0.15)!,
+        core: Color.lerp(core, const Color(0xFFDCE8F6), 0.10)!,
+      );
+    }
+    return (crest: crest, shimmer: shimmer, core: core);
+  }
+
+  /// Paints all active dhikr water ripples with subtle crest/trough liquid refraction.
+  void paint(Canvas canvas, Size size, double t, SkyPhase phase, {bool dark = false}) {
+    _ripples.removeWhere((r) => t - r.spawnTime > r.duration + 0.36);
+    if (_ripples.isEmpty) return;
+
+    final baseColors = paletteFor(phase, dark: dark);
+    ({Color crest, Color shimmer, Color core})? goldColors;
+
+    for (final r in _ripples) {
+      final dt = t - r.spawnTime;
+      if (dt < 0) continue;
+
+      final isMilestone = r.milestone != DhikrMilestone.none;
+      final isComplete = r.milestone == DhikrMilestone.complete100;
+      final colors = isMilestone ? (goldColors ??= paletteFor(phase, dark: dark, gold: true)) : baseColors;
+
+      // 1. Brief, whisper-soft droplet contact sheen on the water surface
+      const sheenDur = 0.36;
+      if (dt < sheenDur) {
+        final sp = (dt / sheenDur).clamp(0.0, 1.0);
+        final se = 1.0 - math.pow(1.0 - sp, 2.2);
+        final sheenR = 4.0 + se * (isMilestone ? 18.0 : 13.0);
+        final sheenA = math.pow(1.0 - sp, 1.7) * (isComplete ? 0.16 : isMilestone ? 0.13 : 0.10);
+        if (sheenA > 0.003) {
+          final sheenPaint = Paint()
+            ..shader = ui.Gradient.radial(
+              r.center,
+              sheenR,
+              [
+                colors.core.withValues(alpha: sheenA),
+                colors.shimmer.withValues(alpha: sheenA * 0.35),
+                colors.shimmer.withValues(alpha: 0.0),
+              ],
+              const [0.0, 0.5, 1.0],
+            );
+          canvas.drawCircle(r.center, sheenR, sheenPaint);
+        }
+      }
+
+      // 2. Concentric liquid capillary waves (2 rings for normal taps, 3 rings on 33/100 milestones)
+      final ringCount = isMilestone ? 3 : 2;
+      const delays = [0.0, 0.17, 0.33];
+      const radiusScales = [1.0, 0.74, 0.52];
+      const alphaWeights = [1.0, 0.56, 0.36];
+      final basePeakAlpha = isComplete ? 0.38 : (isMilestone ? 0.34 : 0.28);
+
+      for (var i = 0; i < ringCount; i++) {
+        final rDt = dt - delays[i];
+        if (rDt <= 0) continue;
+        final ringDur = r.duration * (1.0 - i * 0.07);
+        if (rDt > ringDur) continue;
+
+        final p = (rDt / ringDur).clamp(0.0, 1.0);
+        final eased = 1.0 - math.pow(1.0 - p, 2.75);
+        final radius = r.startRadius + eased * (r.maxRadius - r.startRadius) * radiusScales[i];
+
+        final fadeIn = p < 0.09 ? p / 0.09 : 1.0;
+        final fadeOut = math.pow(1.0 - p, 1.85);
+        final ringAlpha = (fadeIn * fadeOut * basePeakAlpha * alphaWeights[i]).clamp(0.0, 1.0);
+        if (ringAlpha <= 0.004 || radius <= 1.0) continue;
+
+        final strokeW = (isComplete ? 1.45 : 1.25) * (1.0 - p * 0.62) * (1.0 - i * 0.18);
+
+        // Soft watery refraction halo (zero-blur GPU-friendly)
+        final haloPaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeW + 2.6
+          ..color = colors.shimmer.withValues(alpha: ringAlpha * 0.18);
+        canvas.drawCircle(r.center, radius, haloPaint);
+
+        // Whisper-faint inner trough shadow for subtle 3D liquid curvature
+        final troughR = radius - strokeW * 1.15;
+        if (troughR > 1.0) {
+          final troughPaint = Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.5, strokeW * 0.65)
+            ..color = const Color(0xFF040A14).withValues(alpha: ringAlpha * 0.14);
+          canvas.drawCircle(r.center, troughR, troughPaint);
+        }
+
+        // Directional sky-lit water crest (subtle specular highlight along upper-left & opposite rim)
+        final rect = Rect.fromCircle(center: r.center, radius: radius);
+        final crestPaint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeW
+          ..shader = ui.Gradient.linear(
+            rect.topLeft,
+            rect.bottomRight,
+            [
+              colors.crest.withValues(alpha: ringAlpha),
+              colors.shimmer.withValues(alpha: ringAlpha * 0.42),
+              colors.crest.withValues(alpha: ringAlpha * 0.68),
+            ],
+            const [0.0, 0.52, 1.0],
+          );
+        canvas.drawCircle(r.center, radius, crestPaint);
+      }
+    }
+  }
+}
+
+/// CustomPainter for [DhikrWaterRipples] that repaints only while a dhikr tap ripple is active.
+class DhikrWaterRipplePainter extends CustomPainter {
+  DhikrWaterRipplePainter({required this.phase, required this.dark}) : super(repaint: DhikrWaterRipples.shared);
+
+  final SkyPhase phase;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!DhikrWaterRipples.shared.hasActive) return;
+    DhikrWaterRipples.shared.paint(canvas, size, SkyClock.shared.seconds, phase, dark: dark);
+  }
+
+  @override
+  bool shouldRepaint(DhikrWaterRipplePainter old) => old.phase != phase || old.dark != dark;
 }

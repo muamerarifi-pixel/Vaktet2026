@@ -103,6 +103,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.stop();
+    DhikrWaterRipples.shared.clear();
     TreeInteraction.shared.clear();
     _sky.release(this);
     _follow.dispose();
@@ -119,6 +120,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       if (!_resumed) setState(() => _resumed = true);
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       widget.controller.stop();
+      DhikrWaterRipples.shared.clear();
       TreeInteraction.shared.clear();
       _sky.release(this);
       if (_resumed) setState(() => _resumed = false);
@@ -482,6 +484,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
           final size = MediaQuery.sizeOf(context);
           if (c.on(Feature.landscape) && TreeInteraction.isTreeHit(details.localPosition, size)) return;
           final hit = c.tapDhikr();
+          if (widget.skyMotion && !MediaQuery.disableAnimationsOf(context)) {
+            DhikrWaterRipples.shared.spawn(details.localPosition, milestone: hit);
+          }
           if (c.on(Feature.haptics)) {
             switch (hit) {
               case DhikrMilestone.complete100:
