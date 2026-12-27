@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktet/src/app.dart';
 import 'package:vaktet/src/state/app_controller.dart';
+import 'package:vaktet/src/ui/landscape.dart';
+import 'package:vaktet/src/ui/pond.dart';
 import 'package:vaktet/src/ui/pulse.dart';
 import 'package:vaktet/src/ui/sky.dart';
 
@@ -12,23 +14,26 @@ import 'test_fonts.dart';
 
 void main() {
   group('Features', () {
-    test('every feature is on at first (but Muhasebe, which is asked for), and switching one off is remembered', () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final c = AppController(prefs: prefs, clock: () => 0);
-      for (final f in Feature.values) {
-        expect(c.on(f), f != Feature.muhasebe, reason: f.name);
-      }
-      final before = c.settingsVersion.value;
-      c.setFeature(Feature.nafile, false);
-      expect(c.on(Feature.nafile), isFalse);
-      expect(prefs.getBool('f_nafile'), isFalse);
-      expect(c.settingsVersion.value, before + 1);
-      c.dispose();
-      final again = AppController(prefs: prefs, clock: () => 0);
-      expect(again.on(Feature.nafile), isFalse);
-      again.dispose();
-    });
+    test(
+      'every feature is on at first (but Muhasebe, which is asked for), and switching one off is remembered',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final c = AppController(prefs: prefs, clock: () => 0);
+        for (final f in Feature.values) {
+          expect(c.on(f), f != Feature.muhasebe, reason: f.name);
+        }
+        final before = c.settingsVersion.value;
+        c.setFeature(Feature.nafile, false);
+        expect(c.on(Feature.nafile), isFalse);
+        expect(prefs.getBool('f_nafile'), isFalse);
+        expect(c.settingsVersion.value, before + 1);
+        c.dispose();
+        final again = AppController(prefs: prefs, clock: () => 0);
+        expect(again.on(Feature.nafile), isFalse);
+        again.dispose();
+      },
+    );
   });
 
   group('Prayer pulse', () {
@@ -95,16 +100,58 @@ void main() {
       expect(SkyClock.shared.running, isFalse);
     }
 
-    testWidgets('the sky moves with every refresh of the screen', (tester) async {
+    testWidgets('left alone, the sky moves calmly, and keeps the real time', (tester) async {
       final c = await open(tester);
       expect(SkyClock.shared.running, isTrue);
-      // a ticker of the screen: a new picture on every refresh
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(SkyClock.shared.quick, isFalse);
+      var beats = 0;
+      void count() => beats++;
+      SkyClock.shared.addListener(count);
       final before = SkyClock.shared.seconds;
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(microseconds: 16667));
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(const Duration(microseconds: 8333));
       }
-      expect(SkyClock.shared.seconds - before, closeTo(1, .02));
+      SkyClock.shared.removeListener(count);
+      expect(SkyClock.shared.seconds - before, closeTo(1, .05));
+      // a quarter of a 120 Hz screen's refreshes
+      expect(beats, inInclusiveRange(28, 32));
+      await close(tester, c);
+    });
+
+    testWidgets('a finger on the water: rings, with every refresh of the screen until they are gone', (tester) async {
+      final c = await open(tester);
+      const size = Size(390, 844);
+      final at = Offset(300, Landscape.waterFor(size) + 24);
+      expect(Pond.isWater(at, size), isTrue);
+      final finger = await tester.startGesture(at);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(Pond.shared.active, isTrue);
+      expect(SkyClock.shared.quick, isTrue);
+      // drawn through the water it leaves more of them
+      final one = Pond.shared.at(SkyClock.shared.seconds, Offset.zero, size).length;
+      await finger.moveBy(const Offset(-60, 0));
+      expect(Pond.shared.at(SkyClock.shared.seconds, Offset.zero, size).length, greaterThan(one));
+      await finger.up();
+      for (var i = 0; i < 50; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(Pond.shared.active, isFalse);
+      expect(SkyClock.shared.quick, isFalse);
+      expect(SkyClock.shared.running, isTrue);
+      await close(tester, c);
+    });
+
+    testWidgets('the sky rests under a sheet that covers it', (tester) async {
+      final c = await open(tester);
+      await tester.tap(find.bySemanticsLabel('Cilësimet'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Data hixhri'), findsOneWidget);
+      expect(SkyClock.shared.running, isFalse);
+      await tester.tap(find.bySemanticsLabel('Mbyll'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(SkyClock.shared.running, isTrue);
       await close(tester, c);
     });
 

@@ -131,9 +131,7 @@ class _Intro extends StatelessWidget {
     );
     final row = card.forbidden
         ? Glass(
-            blur: 10,
-            fill: const Color(0x24FFFFFF),
-            border: const Color(0x47FFFFFF),
+            tint: const Color(0x66A02828),
             padding: const EdgeInsets.fromLTRB(10, 5, 12, 5),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -219,10 +217,7 @@ class _CurrentPrayerPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pill = Glass(
-      blur: 10,
-      fill: const Color(0x2EFFFFFF),
-      border: const Color(0x3DFFFFFF),
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -505,10 +500,7 @@ class _Alt extends StatelessWidget {
   Widget build(BuildContext context) {
     final base = vt(14.5, 650, color: _white, height: 1.4);
     return Glass(
-      radius: 16,
-      blur: 12,
-      fill: const Color(0x24FFFFFF),
-      border: const Color(0x38FFFFFF),
+      radius: Shape.inner,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Text.rich(
         TextSpan(

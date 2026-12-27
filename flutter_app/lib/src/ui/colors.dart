@@ -55,10 +55,10 @@ class VaktetColors extends ThemeExtension<VaktetColors> {
     ink: Color(0xFFEDEDEE),
     muted: Color(0xFF9C9CA1),
     faint: Color(0xFF6D6D72),
-    line: Color(0xFF232325),
+    line: Color(0x24FFFFFF),
     accent: Color(0xFF86CDB7),
     accentInk: Color(0xFF000000),
-    accentSoft: Color(0xFF1C1C1E),
+    accentSoft: Color(0x1FFFFFFF),
     tipM: Color(0xFFE6C77F),
     tipMSoft: Color(0xFF262012),
   );
@@ -108,11 +108,11 @@ class SkyPalette {
 
 const Map<SkyPhase, SkyPalette> skyPalettes = {
   SkyPhase.night: SkyPalette(
-    colors: [Color(0xFF03060F), Color(0xFF0A1023), Color(0xFF1A2239)],
+    colors: [Color(0xFF040716), Color(0xFF0A1330), Color(0xFF1B2D58)],
     stops: [0, .5, 1],
     glow: Color(0xFF2E3872),
-    hazeA: Color.fromRGBO(98, 98, 168, .22),
-    hazeB: Color.fromRGBO(40, 70, 150, .24),
+    hazeA: Color.fromRGBO(78, 84, 172, .20),
+    hazeB: Color.fromRGBO(34, 78, 170, .26),
     sun: Color.fromRGBO(255, 236, 196, 1),
     stars: 1,
     hill: Color.fromRGBO(2, 4, 16, .62),

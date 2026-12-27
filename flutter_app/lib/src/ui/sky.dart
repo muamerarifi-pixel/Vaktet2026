@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -10,10 +11,12 @@ import '../logic/prayer.dart';
 import '../logic/sun_moon.dart';
 import 'colors.dart';
 import 'dhikr.dart' show DhikrWaterRipplePainter;
+import 'glass.dart';
 import 'landscape.dart';
+import 'pond.dart';
+import 'shaders.dart';
 import 'sky_info.dart';
 import 'text.dart';
-import 'tree_interaction.dart';
 
 /// How the sky card is shown.
 enum SkyMode {
@@ -24,25 +27,30 @@ enum SkyMode {
   full,
 }
 
-/// The clock of everything that moves on the sky: the drifting clouds, the twinkling stars, the birds and planes.
+/// The clock of everything that moves on the sky: the drifting clouds, the twinkling stars, the water, the breeze.
 ///
-/// It ticks with the screen itself, on every refresh (60, 90 or 120 times a second, whatever the phone shows), so
-/// the sky moves as smoothly as the screen can show it. There is one clock for the whole app.
+/// Left alone, the sky moves slowly, and the clock beats [_calm] times a second: the phone draws a quarter of the
+/// pictures a 120 Hz screen would ask for, and stays cool, so there is room for every touch to be smooth. While
+/// something answers a finger (a ring on the water, a shaken branch) it beats with every refresh of the screen.
 ///
-/// It runs while someone holds it (the sky on the screen), and its time stands still in between (the app out of
-/// sight), so nothing jumps when it starts again.
+/// It runs while someone holds it, and its time stands still in between (the app out of sight), so nothing jumps
+/// when it starts again. There is one clock for the whole app.
 class SkyClock extends ChangeNotifier {
   SkyClock._();
 
   static final SkyClock shared = SkyClock._();
 
-  final Set<Object> _holders = {};
+  static const int _calm = 30;
+  static const Duration _beat = Duration(microseconds: 1000000 ~/ _calm);
+
+  /// Who holds it, and whether calmly.
+  final Map<Object, bool> _holders = {};
   late final Ticker _ticker = Ticker(_tick, debugLabel: 'SkyClock');
+  Timer? _timer;
   final ChangeNotifier _ambient = ChangeNotifier();
   Duration _lastAmbient = Duration.zero;
 
-  /// Throttled ~24 FPS listenable for slow ambient sky motion (stars, clouds, moon).
-  /// Cuts CPU/GPU load by ~80% on 120Hz screens with zero perceptible difference.
+  /// Beats at the calm pace always, for what is only looked at (stars, clouds, the breeze).
   Listenable get ambient => _ambient;
 
   /// The time it ran before the current run, and in the current run.
@@ -52,34 +60,73 @@ class SkyClock extends ChangeNotifier {
   /// The clock's own time: it only moves while the clock runs.
   double get seconds => (_before + _run).inMicroseconds / 1e6;
 
-  bool get running => _ticker.isActive;
+  bool get running => _ticker.isActive || _timer != null;
 
-  bool isHeldBy(Object who) => _holders.contains(who);
+  /// Whether it beats with the screen now.
+  bool get quick => _ticker.isActive;
 
-  /// Keeps the clock running until [who] lets go.
-  void hold(Object who) {
-    if (!_holders.add(who) || _ticker.isActive) return;
+  bool isHeldBy(Object who) => _holders.containsKey(who);
+
+  /// Keeps the clock running until [who] lets go: at the screen's own pace, or [calm]ly.
+  void hold(Object who, {bool calm = false}) {
+    if (_holders[who] == calm) return;
+    _holders[who] = calm;
+    _set();
+  }
+
+  void release(Object who) {
+    if (!_holders.containsKey(who)) return;
+    _holders.remove(who);
+    _set();
+  }
+
+  void _set() {
+    final quick = _holders.values.any((calm) => !calm), calm = !quick && _holders.isNotEmpty;
+    if (quick == _ticker.isActive && calm == (_timer != null)) return;
+    _ticker.stop();
+    _timer?.cancel();
+    _timer = null;
+    _before += _run;
+    _run = Duration.zero;
     _lastAmbient = Duration.zero;
-    _ticker.start();
+    if (quick) {
+      _ticker.start();
+    } else if (calm) {
+      // the timer counts the beats it missed too, so the clock keeps the real time
+      _timer = Timer.periodic(_beat, (timer) => _tick(_beat * timer.tick));
+    }
   }
 
   void _tick(Duration elapsed) {
     _run = elapsed;
     notifyListeners();
-    if (_lastAmbient == Duration.zero || (elapsed - _lastAmbient).inMicroseconds >= 41667) {
+    if (!_ticker.isActive || _lastAmbient == Duration.zero || elapsed - _lastAmbient >= _beat) {
       _lastAmbient = elapsed;
       // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
       _ambient.notifyListeners();
     }
   }
+}
 
-  void release(Object who) {
-    if (!_holders.remove(who) || _holders.isNotEmpty) return;
-    _ticker.stop();
-    _before += _run;
-    _run = Duration.zero;
-    _lastAmbient = Duration.zero;
+/// Paints the lower part of a full-screen painter, on a box that stands at the bottom of the screen: the land's picture
+/// is then only as big as the land.
+class BottomOf extends CustomPainter {
+  BottomOf(this.painter, this.screen);
+
+  final CustomPainter painter;
+  final Size screen;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(0, size.height - screen.height);
+    painter.paint(canvas, screen);
+    canvas.restore();
   }
+
+  @override
+  bool shouldRepaint(BottomOf old) => old.screen != screen || painter.shouldRepaint(old.painter);
 }
 
 /// Still layers of the sky, painted once into a picture at the screen's own resolution, and that picture shown on
@@ -308,12 +355,12 @@ const List<(double, double, double)> _stars = [
 
 /// A star of the full-screen sky: where it is (0–1), how big, how bright, its tint, and how it twinkles.
 class _Star {
-  const _Star(this.x, this.y, this.r, this.bright, this.tint, this.period, this.phase, this.depth);
+  const _Star(this.x, this.y, this.r, this.bright, this.tint, this.period, this.phase, this.depth, this.rays);
 
   final double x;
   final double y;
 
-  /// Radius in logical pixels.
+  /// Radius in logical pixels, with its glow.
   final double r;
 
   /// Brightness, 0–1.
@@ -325,53 +372,130 @@ class _Star {
   /// How far the star dims at the bottom of its twinkle.
   final double depth;
 
-  /// Only the brighter stars twinkle where the eye can see it; the faint ones are drawn once and kept.
-  bool get twinkles => r > .7 || bright > .55;
+  /// The few brightest have fine rays.
+  final bool rays;
 }
 
-/// The same stars on every start (a fixed seed): mostly tiny and faint, a handful a little brighter,
-/// some faintly blue or warm, each twinkling on its own beat. The first [_baseStars] are always there, the next
-/// [_deepStars] come out deep in the night, and the last [_fridayStars] only on the night before Friday.
-const int _baseStars = 170;
-const int _deepStars = 90;
-const int _fridayStars = 340;
+/// The same stars on every start (a fixed seed), as many of each brightness as the real sky has: a handful bright,
+/// each fainter kind more than twice as many. Some are faintly blue or warm. These are the ones that twinkle; the
+/// first [_baseStars] are always there, the next [_deepStars] come out deep in the night, and the last
+/// [_fridayStars] only on the night before Friday.
+const int _baseStars = 74;
+const int _deepStars = 34;
+const int _fridayStars = 120;
+
+const _starTints = [
+  Color(0xFFFFFFFF),
+  Color(0xFFFFFFFF),
+  Color(0xFFCFDDFF),
+  Color(0xFFBFD2FF),
+  Color(0xFFFFE9CC),
+  Color(0xFFFFD3A6),
+];
 
 final List<_Star> _fieldStars = () {
   final rnd = math.Random(1447);
-  const tints = [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0xFFDCE6FF), Color(0xFFFFF1DE)];
   return List<_Star>.generate(_baseStars + _deepStars + _fridayStars, (i) {
-    final y = math.pow(rnd.nextDouble(), 1.15).toDouble(); // a little denser towards the top
-    final lucky = i < _baseStars && rnd.nextDouble() < .07;
-    final bright = lucky ? .8 + rnd.nextDouble() * .2 : .22 + math.pow(rnd.nextDouble(), 2) * .5;
+    // 0 the brightest … 1 the faintest
+    final f = i < _baseStars ? math.pow((i + .5) / _baseStars, .62).toDouble() : .55 + rnd.nextDouble() * .45;
     return _Star(
       rnd.nextDouble(),
-      y,
-      lucky ? .8 + rnd.nextDouble() * .35 : .35 + rnd.nextDouble() * .4,
-      bright,
-      tints[rnd.nextInt(tints.length)],
-      1.4 + rnd.nextDouble() * 3.6,
+      rnd.nextDouble() * .97,
+      2.3 + 8.4 * math.pow(1 - f, 1.9),
+      .46 + .54 * math.pow(1 - f, .8),
+      _starTints[rnd.nextInt(_starTints.length)],
+      1.8 + rnd.nextDouble() * 4.2,
       rnd.nextDouble() * 2 * math.pi,
-      .4 + rnd.nextDouble() * .5,
+      .35 + rnd.nextDouble() * .5,
+      f < .30,
     );
   });
 }();
 
-/// Stars too faint to twinkle, all over the sky down to the mountains: (x, y, radius, brightness), y from the top
-/// (0) to the mountains (1). The first [_baseDust] are always there; the rest come out only deep in the night.
-const int _baseDust = 460;
+/// Stars too faint to twinkle, all over the sky down to the mountains: (x, y, radius, brightness, tint), y from the
+/// top (0) to the mountains (1). The first [_baseDust] are always there; the rest come out only deep in the night.
+const int _baseDust = 620;
 
-final List<(double, double, double, double)> _dust = () {
+final List<(double, double, double, double, Color)> _dust = () {
   final rnd = math.Random(2718);
-  return List.generate(
-    _baseDust + 200,
-    (_) => (
+  return List.generate(_baseDust + 380, (_) {
+    final b = math.pow(rnd.nextDouble(), 2.6).toDouble();
+    return (
       rnd.nextDouble(),
-      math.pow(rnd.nextDouble(), 1.1).toDouble(),
-      .28 + rnd.nextDouble() * .32,
-      .22 + math.pow(rnd.nextDouble(), 2).toDouble() * .68,
-    ),
-  );
+      rnd.nextDouble(),
+      1.0 + .95 * b,
+      .20 + b * .70,
+      _starTints[rnd.nextInt(_starTints.length)],
+    );
+  });
 }();
+
+/// Two drawn stars, white, coloured where they are used: a point with its glow, and one with fine rays.
+final ui.Image _starSheet = () {
+  const n = 96.0;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  void glow(Offset c, double r, List<double> alphas, List<double> stops) => canvas.drawCircle(
+    c,
+    r,
+    Paint()..shader = ui.Gradient.radial(c, r, [for (final a in alphas) Color.fromRGBO(255, 255, 255, a)], stops),
+  );
+  const c0 = Offset(n / 2, n / 2), c1 = Offset(n * 1.5, n / 2);
+  glow(c0, n * .48, const [1, 1, .34, .10, .02, 0], const [0, .15, .27, .46, .72, 1]);
+  glow(c1, n * .46, const [.34, .14, .05, 0], const [0, .22, .5, 1]);
+  for (final (dx, dy, len) in const [(1.0, 0.0, .47), (0.0, 1.0, .47), (.707, .707, .20), (.707, -.707, .20)]) {
+    final d = Offset(dx, dy) * (n * len), w = Offset(-dy, dx) * 1.25;
+    canvas.drawPath(
+      Path()..addPolygon([c1 - d, c1 + w, c1 + d, c1 - w], true),
+      Paint()
+        ..shader = ui.Gradient.radial(
+          c1,
+          n * len,
+          const [Color(0xE6FFFFFF), Color(0x59FFFFFF), Color(0x00FFFFFF)],
+          const [0, .4, 1],
+        ),
+    );
+  }
+  glow(c1, n * .11, const [1, 1, .5, 0], const [0, .45, .7, 1]);
+  final picture = recorder.endRecording();
+  final image = picture.toImageSync((n * 2).toInt(), n.toInt());
+  picture.dispose();
+  return image;
+}();
+
+/// Gathers stars and draws them all in one step.
+class _StarDraw {
+  final List<double> _at = [], _from = [];
+  final List<int> _colors = [];
+
+  void add(Offset p, double r, Color color, {bool rays = false}) {
+    final k = r / 48;
+    _at
+      ..add(k)
+      ..add(0)
+      ..add(p.dx - 48 * k)
+      ..add(p.dy - 48 * k);
+    _from
+      ..add(rays ? 96 : 0)
+      ..add(0)
+      ..add(rays ? 192 : 96)
+      ..add(96);
+    _colors.add(color.toARGB32());
+  }
+
+  void draw(Canvas canvas) {
+    if (_colors.isEmpty) return;
+    canvas.drawRawAtlas(
+      _starSheet,
+      Float32List.fromList(_at),
+      Float32List.fromList(_from),
+      Int32List.fromList(_colors),
+      BlendMode.modulate,
+      null,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+}
 
 /// The glowing clouds of the Milky Way: (along the band 0–1, across it −1…1, size, brightness).
 final List<(double, double, double, double)> _milkyClouds = () {
@@ -385,7 +509,7 @@ final List<(double, double, double, double)> _milkyClouds = () {
 /// The faint dust of the Milky Way: (along the band 0–1, across it −1…1, size, brightness).
 final List<(double, double, double, double)> _milkyDust = () {
   final rnd = math.Random(786);
-  return List.generate(260, (_) {
+  return List.generate(620, (_) {
     // bunched towards the middle of the band
     final across = (rnd.nextDouble() + rnd.nextDouble() + rnd.nextDouble() - 1.5) / 1.5;
     return (rnd.nextDouble(), across, .25 + rnd.nextDouble() * .35, .25 + rnd.nextDouble() * .55);
@@ -454,11 +578,11 @@ final Path _nearHillPath = _nearHill();
 /// Soft clouds of the full-screen day sky: (height 0–1, size, seconds to cross the screen, start offset).
 /// The first ones come out first; the afternoon brings them all.
 const List<(double, double, double, double)> _clouds = [
-  (.14, 1.0, 150, .10),
-  (.30, .75, 115, .62),
-  (.44, .55, 95, .35),
-  (.22, .85, 170, .85),
-  (.38, .65, 130, .22),
+  (.27, .95, 190, .10),
+  (.40, .72, 150, .62),
+  (.47, .52, 120, .35),
+  (.23, .80, 215, .85),
+  (.36, .62, 165, .22),
 ];
 
 /// The puffs of one cloud, relative to its centre and size: (dx, dy, radius).
@@ -480,8 +604,10 @@ class _CloudImages {
 
   static bool get _isWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
-  static List<ui.Image> of(double w, SkyScene scene, Color Function(Color)? dim) {
-    final key = (w, scene.cloudCover, scene.cloudThin, scene.cloudSunset, dim != null);
+  static List<ui.Image> of(double w, SkyScene scene, SkyPalette pal, double ratio, Color Function(Color)? dim) {
+    final program = SkyShaders.cloud;
+    final side = ((.5 - .42 * math.cos(math.pi * scene.sunProgress.clamp(0.0, 1.0))) * 8).round() / 8;
+    final key = (w, scene.cloudCover, scene.cloudThin, scene.cloudSunset, dim != null, program != null, side);
     if (key == _key) return _images;
     if (_isWindows) {
       // On Windows, rasterize clouds asynchronously so frame 1 completes immediately without blocking the splash.
@@ -495,7 +621,56 @@ class _CloudImages {
       image.dispose();
     }
     _key = key;
-    return _images = _paint(w, scene, dim ?? (c) => c);
+    return _images = program == null
+        ? _paint(w, scene, dim ?? (c) => c)
+        : _paintFine(program, w, scene, pal, ratio, side, dim ?? (c) => c);
+  }
+
+  /// How much bigger the picture of a fine cloud is than the soft one's (its edges need the room).
+  static const double _wide = 2.5, _high = 1.5;
+
+  static List<ui.Image> _paintFine(
+    ui.FragmentProgram program,
+    double w,
+    SkyScene scene,
+    SkyPalette pal,
+    double ratio,
+    double side,
+    Color Function(Color) k,
+  ) {
+    final cover = scene.cloudCover, sunset = scene.cloudSunset;
+    final shown = cover * _clouds.length;
+    final low = 1 - math.sin(math.pi * scene.sunProgress.clamp(0.0, 1.0));
+    final air = _sample(pal.colors, pal.stops, .45);
+    final lit = Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFFC9A8), sunset * .85)!;
+    final shade = Color.lerp(
+      Color.lerp(const Color(0xFFDCE6F2), air, .42)!,
+      Color.lerp(const Color(0xFF8E6A92), air, .35)!,
+      sunset * .8,
+    )!;
+    final rim = Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFF9E62), sunset)!;
+    final out = <ui.Image>[];
+    for (var i = 0; i < _clouds.length; i++) {
+      final fade = (shown - i).clamp(0.0, 1.0);
+      if (fade <= 0) break;
+      final (_, scale0, _, _) = _clouds[i];
+      final cw = w * .55 * scale0 * (.75 + .45 * cover);
+      final size = Size(cw * _wide, cw * _high);
+      final shader = program.fragmentShader();
+      Uniforms(shader)
+        ..f2(size.width, size.height)
+        ..f(17.3 * i + 4.1)
+        ..f(scene.cloudThin)
+        ..f((.74 + .14 * cover) * fade)
+        ..f3((side - .5) * 1.5, -.9 + low * .8, low)
+        ..color(k(lit))
+        ..color(k(shade))
+        ..color(k(rim), sunset * .85);
+      out.add(
+        bake(size, math.min(ratio, 2), (canvas) => canvas.drawRect(Offset.zero & size, Paint()..shader = shader)),
+      );
+    }
+    return out;
   }
 
   static Future<void> _paintAsync(Object key, double w, SkyScene scene, Color Function(Color) k) async {
@@ -637,11 +812,11 @@ enum SkyLayer {
   /// What moves: the twinkling stars, shooting stars, the moon, clouds, birds, planes and fireflies.
   motion,
 
-  /// The mountains and the lake (full screen), or the hills (card). Painted only when the light changes.
+  /// The mountains across the lake (full screen), or the hills (card). Painted only when the light changes.
   land,
 
-  /// The lakeside tree and its touch reactions. Repaints only while tapped/swaying, 0 fps when still.
-  tree,
+  /// The near bank with its grass and pines, over the water. Painted only when the light changes.
+  shore,
 
   /// The shade behind the numbers and the glass sheen.
   front,
@@ -680,13 +855,9 @@ class SkyPainter extends CustomPainter {
     required this.radius,
     this.clock,
     this.options = const SkyOptions(),
-  }) : super(
-         repaint: switch (layer) {
-           SkyLayer.motion => clock?.ambient,
-           SkyLayer.tree => TreeInteraction.shared,
-           SkyLayer.back || SkyLayer.land || SkyLayer.front => null,
-         },
-       );
+    this.programs = false,
+    this.pixelRatio = 2,
+  }) : super(repaint: layer == SkyLayer.motion ? clock?.ambient : null);
 
   final SkyLayer layer;
   final SkyPhase phase;
@@ -704,6 +875,14 @@ class SkyPainter extends CustomPainter {
   final SkyClock? clock;
 
   final SkyOptions options;
+
+  /// Whether the graphics programs are there (see [SkyShaders]).
+  final bool programs;
+  final double pixelRatio;
+
+  SkyPalette get palette => _paletteFor(scene.blend);
+
+  Color dimmed(Color c) => _k(c);
 
   bool get _full => mode == SkyMode.full;
 
@@ -746,6 +925,10 @@ class SkyPainter extends CustomPainter {
           Paint()
             ..shader = ui.Gradient.linear(Offset.zero, Offset(0, h), [for (final c in pal.colors) _k(c)], pal.stops),
         );
+        if (programs && SkyShaders.sky != null) {
+          _fineSky(canvas, size, pal);
+          break;
+        }
         _hourTint(canvas, size);
         _haze(canvas, size, pal);
         _horizonHaze(canvas, size, pal);
@@ -776,17 +959,16 @@ class SkyPainter extends CustomPainter {
         if (_full && life && !_land) _paintFireflies(canvas, size, t);
       case SkyLayer.land:
         if (_land) {
-          Landscape(size: size, pal: pal, scene: scene, dim: _k, t: 0.0).paintBackdrop(canvas);
+          Landscape(size: size, pal: pal, scene: scene, dim: _k).paintLand(canvas);
         } else {
           _hills(canvas, size, pal);
         }
-      case SkyLayer.tree:
-        if (_land) {
-          final t = SkyClock.shared.seconds;
-          Landscape(size: size, pal: pal, scene: scene, dim: _k, t: t).paintTreeAndInteraction(canvas);
-        }
+      case SkyLayer.shore:
+        if (_land) Landscape(size: size, pal: pal, scene: scene, dim: _k).paintShore(canvas);
       case SkyLayer.front:
         _veil(canvas, size);
+        // the full-screen sky has its shade in its own picture, and no sheen of glass over it
+        if (_full) return;
         // glass sheen along the top edge
         canvas.drawRect(
           Offset.zero & size,
@@ -807,6 +989,46 @@ class SkyPainter extends CustomPainter {
           canvas.drawPath(edge, Paint()..color = const Color(0x38FFFFFF));
         }
     }
+  }
+
+  /// The sky by its own program: every band of its light in one picture, with no steps between the colours.
+  void _fineSky(Canvas canvas, Size size, SkyPalette pal) {
+    final shader = SkyShaders.sky!.fragmentShader();
+    final horizon = _horizon(size);
+    final sp = scene.sunProgress;
+    final sun = _arc(size, sp.clamp(-.08, 1.08));
+    final edge = math.min(sp.abs(), (sp - 1).abs());
+    final up = sp > -.03 && sp < 1.03;
+    final warm = _smooth01(1 - edge / .16) * (sp > -.12 && sp < 1.12 ? 1.0 : 0.0);
+    final moon = scene.moon;
+    final moonAt = _arc(size, moon.progress);
+    final moonLight = moon.up ? moon.illumination * pal.stars * _aboveHills(size, moonAt, 17) : 0.0;
+    // the Milky Way is always there on a dark night, and stands out in its deepest hours
+    final milky = _full ? (.34 + .66 * scene.milkyWay) * pal.stars * pal.stars * (1 - .75 * moonLight) : 0.0;
+    final friday = options.fridayNight ? .25 : 0.0;
+    final air = _k(pal.horizonHaze);
+    final u = Uniforms(shader)
+      ..f2(size.width, size.height)
+      ..f(horizon)
+      ..f(pal.stars)
+      ..f((milky + friday * pal.stars).clamp(0.0, 1.0))
+      ..f(warm * .85)
+      ..f((1 - pal.stars) * (.16 + .34 * scene.cloudThin * scene.cloudCover + .22 * scene.cloudSunset))
+      ..f(_full ? 1 : .8)
+      ..f3(sun.dx, sun.dy, up ? (1 - pal.stars) : 0)
+      ..f3(moonAt.dx, moonAt.dy, moonLight);
+    for (var i = 0; i < 6; i++) {
+      u.color(_k(_sample(pal.colors, pal.stops, i / 5)));
+    }
+    u
+      ..color(_k(Color(scene.tint)), scene.tintStrength)
+      ..color(_k(pal.hazeA), pal.hazeA.a)
+      ..color(_k(pal.hazeB), pal.hazeB.a)
+      ..color(air, .34 + .06 * (1 - pal.stars) + .10 * moonLight)
+      ..color(_k(Color.lerp(const Color(0xFFFF8A4C), pal.sun, .25)!));
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+    if (_full) _faintStars(canvas, size, pal);
+    _paintSun(canvas, size, pal);
   }
 
   /// Two soft clouds of colour over the sky. They stay where they are: drifting, they were too slow to see and
@@ -848,7 +1070,7 @@ class SkyPainter extends CustomPainter {
     final cover = scene.cloudCover;
     if (cover <= .01) return;
     final w = size.width, h = size.height;
-    final images = _CloudImages.of(w, scene, dark ? _k : null);
+    final images = _CloudImages.of(w, scene, _paletteFor(scene.blend), pixelRatio, dark ? _k : null);
     final paint = Paint()..filterQuality = FilterQuality.low;
     for (var i = 0; i < images.length; i++) {
       final image = images[i];
@@ -856,7 +1078,17 @@ class SkyPainter extends CustomPainter {
       final cw = w * .55 * scale0 * (.75 + .45 * cover);
       final span = w + 2 * cw;
       final cx = ((offset + t / crossing) % 1.0) * span - cw;
-      canvas.drawImage(image, Offset(cx - image.width / 2, cy * h * .7 - image.height / 2), paint);
+      final c = Offset(cx, cy * h * .7);
+      if (SkyShaders.cloud != null) {
+        canvas.drawImageRect(
+          image,
+          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+          Rect.fromCenter(center: c, width: cw * _CloudImages._wide, height: cw * _CloudImages._high),
+          paint,
+        );
+      } else {
+        canvas.drawImage(image, c.translate(-image.width / 2, -image.height / 2), paint);
+      }
     }
   }
 
@@ -868,39 +1100,26 @@ class SkyPainter extends CustomPainter {
     final white = _k(const Color(0xFFFFFFFF));
 
     if (_full) {
+      if (!twinkling) return;
       final floor = _horizon(size);
       // the night before Friday: the sky is full of stars
       final friday = options.fridayNight;
       final boost = friday ? math.max(scene.starBoost, .85) : scene.starBoost;
       final wash = _moonWash;
       final count = friday ? _fieldStars.length : _baseStars + (_deepStars * boost).round();
+      final stars = _StarDraw();
       for (var i = 0; i < count; i++) {
         final st = _fieldStars[i];
-        if (st.twinkles != twinkling) continue;
         final p = Offset(st.x * w, st.y * floor);
-        // a soft twinkle: mostly steady, with gentle dips, every star on its own beat (on average, a wave² of 3/8)
+        // a soft twinkle: mostly steady, with gentle dips, every star on its own beat
         final wave = _wave(t, st.period, st.phase);
-        final tw = 1 - st.depth * .7 * (twinkling ? wave * wave : .375);
-        final extra = i >= _baseStars + _deepStars ? 1.0 : (i >= _baseStars ? boost : 1.0);
-        final a =
-            (pal.stars *
-                    st.bright *
-                    tw *
-                    _thickAir(p.dy, floor, h) *
-                    extra *
-                    (st.bright > .7 ? 1.0 : wash) *
-                    (1 + .15 * boost))
-                .clamp(0.0, 1.0);
+        final tw = 1 - st.depth * .62 * wave * wave;
+        final a = (pal.stars * st.bright * tw * _thickAir(p.dy, floor, h) * (st.rays ? 1.0 : wash) * (1 + .15 * boost))
+            .clamp(0.0, 1.0);
         if (a <= .02) continue;
-        final tint = _k(st.tint);
-        if (st.r > .7) {
-          // the brighter ones have a soft halo
-          paint.color = tint.withValues(alpha: a * .1);
-          canvas.drawCircle(p, st.r * 3, paint);
-        }
-        paint.color = tint.withValues(alpha: a);
-        canvas.drawCircle(p, st.r, paint);
+        stars.add(p, st.r * (.92 + .08 * tw), _k(st.tint).withValues(alpha: a), rays: st.rays);
       }
+      stars.draw(canvas);
       return;
     }
 
@@ -931,16 +1150,28 @@ class SkyPainter extends CustomPainter {
     final boost = options.fridayNight ? 1.0 : scene.starBoost;
     final count = _baseDust + ((_dust.length - _baseDust) * boost).round();
     final wash = _moonWash;
-    final white = _k(const Color(0xFFF2F5FF));
-    final paint = Paint();
+    final stars = _StarDraw();
     for (var i = 0; i < count; i++) {
-      final (x, y, r, b) = _dust[i];
+      final (x, y, r, b, tint) = _dust[i];
       final p = Offset(x * w, y * floor);
       final a = pal.stars * b * wash * _thickAir(p.dy, floor, h) * (i >= _baseDust ? boost : 1);
       if (a <= .02) continue;
-      paint.color = white.withValues(alpha: a);
-      canvas.drawCircle(p, r, paint);
+      stars.add(p, r, _k(tint).withValues(alpha: a.clamp(0.0, 1.0)));
     }
+    // the dust of the Milky Way itself
+    final m = (.34 + .66 * scene.milkyWay) * pal.stars * wash;
+    if (m > .02) {
+      final from = Offset(-.12 * w, .60 * h), to = Offset(1.12 * w, .015 * h);
+      final d = to - from;
+      final n = Offset(-d.dy, d.dx) / d.distance * (math.min(w, h) * .19);
+      for (final (along, across, r, b) in _milkyDust) {
+        final p = from + d * along + n * across;
+        if (p.dy > floor) continue;
+        final a = b * .62 * m * _thickAir(p.dy, floor, h);
+        if (a > .02) stars.add(p, .7 + r * .9, _k(const Color(0xFFE4EAFF)).withValues(alpha: a));
+      }
+    }
+    stars.draw(canvas);
   }
 
   /// The paler sky just over the mountains: thick air lit by the towns at night, a white haze by day, warm at
@@ -1018,6 +1249,8 @@ class SkyPainter extends CustomPainter {
     );
   }
 
+  static ui.FragmentShader? _moonShader;
+
   /// The Moon where it really is, in its real phase: it rises from behind the hills on the left, crosses the sky
   /// and sets behind the hills on the right, lit on the right while it grows and on the left while it wanes, with
   /// the faint earthshine on its dark part at night. By day it is a pale ghost. On new-moon nights only its faint
@@ -1027,7 +1260,7 @@ class SkyPainter extends CustomPainter {
     final night = scene.sunProgress < 0 || scene.sunProgress > 1;
     final k = moon.illumination;
     final p = moon.progress;
-    final r = _full ? 17.0 : 13.0;
+    final r = _full ? 19.0 : 13.0;
     final light = _k(const Color(0xFFF6F1DE));
     if (k < .015) {
       if (!night) return;
@@ -1054,6 +1287,46 @@ class SkyPainter extends CustomPainter {
     final above = _aboveHills(size, c, r);
     if (above <= 0) return;
     final alpha = (night ? 1.0 : .62) * above;
+
+    final program = SkyShaders.moon;
+    if (programs && program != null) {
+      if (night) {
+        // a close, soft halo; the wide glow is in the sky's own picture
+        final glowR = r * 5.2;
+        canvas.drawCircle(
+          c,
+          glowR,
+          Paint()
+            ..shader = ui.Gradient.radial(
+              c,
+              glowR,
+              [
+                light.withValues(alpha: .20 * (.35 + .65 * k) * above),
+                light.withValues(alpha: .07 * (.35 + .65 * k) * above),
+                light.withValues(alpha: 0),
+              ],
+              const [.17, .42, 1],
+            ),
+        );
+      }
+      final shader = _moonShader ??= program.fragmentShader();
+      final m = r + 2;
+      Uniforms(shader)
+        ..f2(m, m)
+        ..f(r)
+        ..f(1 - 2 * k)
+        ..f(moon.waxing ? 1 : -1)
+        ..f(night ? .13 * (1 - k) + .02 : 0)
+        ..f(alpha)
+        ..color(light);
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate((moon.waxing ? 1 : -1) * -12 * math.pi / 180);
+      canvas.translate(-m, -m);
+      canvas.drawRect(Rect.fromLTWH(0, 0, m * 2, m * 2), Paint()..shader = shader);
+      canvas.restore();
+      return;
+    }
 
     if (night) {
       // the glow grows with the lit part
@@ -1234,15 +1507,10 @@ class SkyPainter extends CustomPainter {
     final p = Offset((morning ? .1 : .9) * w, h * .7);
     final white = _k(const Color(0xFFFFF8EC));
     final pulse = .85 + .15 * _wave(t, 2.6);
-    canvas.drawCircle(p, 9, Paint()..color = white.withValues(alpha: .10 * s * pulse));
-    final ray = Paint()
-      ..strokeWidth = .8
-      ..strokeCap = StrokeCap.round
-      ..color = white.withValues(alpha: .5 * s * pulse);
-    final len = 6 + 3 * pulse;
-    canvas.drawLine(p.translate(-len, 0), p.translate(len, 0), ray);
-    canvas.drawLine(p.translate(0, -len), p.translate(0, len), ray);
-    canvas.drawCircle(p, 1.8, Paint()..color = white.withValues(alpha: s));
+    (_StarDraw()
+          ..add(p, 26, white.withValues(alpha: .20 * s * pulse))
+          ..add(p, 15 + 2 * pulse, white.withValues(alpha: s), rays: true))
+        .draw(canvas);
   }
 
   /// A small flock in a loose V, out in the morning and home in the evening.
@@ -1490,6 +1758,8 @@ class SkyPainter extends CustomPainter {
       old.radius != radius ||
       old.scene != scene ||
       old.options != options ||
+      old.programs != programs ||
+      old.pixelRatio != pixelRatio ||
       (layer == SkyLayer.motion &&
           (old.clock != clock ||
               old.orb.sun != orb.sun ||
@@ -1532,42 +1802,56 @@ class SkyCard extends StatelessWidget {
     final full = mode == SkyMode.full;
     final radius = full ? 0.0 : 28.0;
     final nowFn = now;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
 
-    SkyPainter painter(SkyLayer l) => SkyPainter(
-      layer: l,
-      phase: model.phase,
-      orb: model.orb,
-      scene: model.scene,
-      forbidden: forbidden,
-      mode: mode,
-      dark: dark,
-      radius: radius,
-      clock: clock,
-      options: options,
+    return ValueListenableBuilder(
+      valueListenable: SkyShaders.ready,
+      builder: (context, programs, _) {
+        SkyPainter painter(SkyLayer l) => SkyPainter(
+          layer: l,
+          phase: model.phase,
+          orb: model.orb,
+          scene: model.scene,
+          forbidden: forbidden,
+          mode: mode,
+          dark: dark,
+          radius: radius,
+          clock: clock,
+          options: options,
+          programs: programs,
+          pixelRatio: ratio,
+        );
+        return _card(context, painter, pal, dark, full, forbidden, radius, nowFn, ratio, programs);
+      },
     );
+  }
 
-    // only the moving layer is painted on every frame; the static sky, mountains, lake and front veil are cached
+  Widget _card(
+    BuildContext context,
+    SkyPainter Function(SkyLayer) painter,
+    SkyPalette pal,
+    bool dark,
+    bool full,
+    bool forbidden,
+    double radius,
+    int Function()? nowFn,
+    double ratio,
+    bool programs,
+  ) {
+    if (full) {
+      return LayoutBuilder(
+        builder: (context, box) => _fullScreen(context, painter, box.biggest, dark, forbidden, nowFn, ratio, programs),
+      );
+    }
+    // only the moving layer is painted on every frame; the sky, the hills and the front veil are kept as pictures
     Widget card = Stack(
-      fit: full ? StackFit.expand : StackFit.loose,
       children: [
         Positioned.fill(child: StillSky(painters: [painter(SkyLayer.back)])),
-        Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: painter(SkyLayer.motion)))),
+        Positioned.fill(
+          child: RepaintBoundary(child: CustomPaint(painter: painter(SkyLayer.motion))),
+        ),
         Positioned.fill(child: StillSky(painters: [painter(SkyLayer.land)])),
-        if (full && options.landscape)
-          Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: painter(SkyLayer.tree)))),
         Positioned.fill(child: StillSky(painters: [painter(SkyLayer.front)])),
-        if (full)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: DhikrWaterRipplePainter(phase: model.phase, dark: dark),
-                  ),
-                ),
-              ),
-            ),
-          ),
         child,
         if (nowFn != null && model.isToday)
           Positioned.fill(
@@ -1575,8 +1859,7 @@ class SkyCard extends StatelessWidget {
           ),
       ],
     );
-    if (!full) card = ClipRRect(borderRadius: BorderRadius.circular(radius), child: card);
-    if (full) return card;
+    card = ClipRRect(borderRadius: BorderRadius.circular(radius), child: card);
 
     Widget halo = DecoratedBox(
       decoration: BoxDecoration(
@@ -1638,6 +1921,196 @@ class SkyCard extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+extension on SkyCard {
+  /// The sky that fills the screen, from the back to the front. Only the stars and clouds, the water and the tree
+  /// move, each in a layer of its own no bigger than it needs to be.
+  Widget _fullScreen(
+    BuildContext context,
+    SkyPainter Function(SkyLayer) painter,
+    Size screen,
+    bool dark,
+    bool forbidden,
+    int Function()? nowFn,
+    double ratio,
+    bool programs,
+  ) {
+    final back = painter(SkyLayer.back), motion = painter(SkyLayer.motion);
+    final land = painter(SkyLayer.land), shore = painter(SkyLayer.shore), front = painter(SkyLayer.front);
+    final landTop = screen.height - Landscape.landFor(screen);
+    final water = Landscape.waterFor(screen);
+    final waterBottom = screen.height - Landscape.heightFor(screen) * .12;
+    final shoreTop = screen.height - Landscape.heightFor(screen) * .66;
+    final behind = (model.scene, dark, options.fridayNight, programs);
+    final pond = PondPainter(
+      screen: screen,
+      pal: back.palette,
+      scene: model.scene,
+      dim: back.dimmed,
+      dark: dark,
+      live: clock != null,
+      pixelRatio: ratio,
+      programs: programs,
+      behindKey: behind,
+      paintBehind: back.paint,
+    );
+    final tree = TreePainter(
+      pal: back.palette,
+      scene: model.scene,
+      dim: back.dimmed,
+      dark: dark,
+      live: clock != null,
+      pixelRatio: ratio,
+      programs: programs,
+    );
+    final host = FrostScope.maybeOf(context);
+    void still(Canvas canvas, CustomPainter p, Rect at) {
+      canvas.save();
+      canvas.translate(at.left, at.top);
+      p.paint(canvas, at.size);
+      canvas.restore();
+    }
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(child: StillSky(painters: [back])),
+        Positioned.fill(
+          child: RepaintBoundary(child: CustomPaint(painter: motion)),
+        ),
+        if (options.landscape) ...[
+          Positioned(
+            left: 0,
+            right: 0,
+            top: landTop,
+            bottom: 0,
+            child: StillSky(painters: [BottomOf(land, screen)]),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: water,
+            bottom: screen.height - waterBottom,
+            child: RepaintBoundary(child: CustomPaint(painter: pond)),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: shoreTop,
+            bottom: 0,
+            child: StillSky(painters: [BottomOf(shore, screen)]),
+          ),
+          Positioned.fill(
+            child: RepaintBoundary(child: CustomPaint(painter: tree)),
+          ),
+        ] else
+          Positioned.fill(child: StillSky(painters: [land])),
+        if (forbidden || !programs) Positioned.fill(child: StillSky(painters: [front])),
+        if (host != null)
+          Positioned.fill(
+            child: _FrostMaker(
+              host: host,
+              stamp: (behind, forbidden, options, screen),
+              paintSky: (canvas, size) {
+                back.paint(canvas, size);
+                motion.paint(canvas, size);
+                land.paint(canvas, size);
+                if (options.landscape) {
+                  still(canvas, pond, Rect.fromLTRB(0, water, size.width, waterBottom));
+                  shore.paint(canvas, size);
+                  tree.paint(canvas, size);
+                }
+                if (forbidden || !programs) front.paint(canvas, size);
+              },
+            ),
+          ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: DhikrWaterRipplePainter(phase: model.phase, dark: dark),
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+        if (nowFn != null && model.isToday)
+          Positioned.fill(
+            child: _OrbNotes(model: model, full: true, now: nowFn, painter: front),
+          ),
+      ],
+    );
+  }
+}
+
+/// Blurs the whole sky once for the glass that lies on it (see [FrostHost]), and again when its light changes.
+class _FrostMaker extends LeafRenderObjectWidget {
+  const _FrostMaker({required this.host, required this.stamp, required this.paintSky});
+
+  final FrostHost host;
+  final Object stamp;
+  final void Function(Canvas canvas, Size size) paintSky;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderFrostMaker(host, stamp, paintSky);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFrostMaker r) {
+    r.paintSky = paintSky;
+    if (r.host != host || r.stamp != stamp) {
+      r
+        ..host = host
+        ..stamp = stamp
+        ..markNeedsPaint();
+    }
+  }
+}
+
+class _RenderFrostMaker extends RenderBox {
+  _RenderFrostMaker(this.host, this.stamp, this.paintSky);
+
+  FrostHost host;
+  Object stamp;
+  void Function(Canvas canvas, Size size) paintSky;
+  Object? _made;
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (size.isEmpty || _made == (stamp, size)) return;
+    _made = (stamp, size);
+    // small: it is only ever seen blurred
+    const scale = .4;
+    final small = bake(size, scale, (canvas) => paintSky(canvas, size));
+    final w = small.width.toDouble(), h = small.height.toDouble();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.saveLayer(
+      Rect.fromLTWH(0, 0, w, h),
+      Paint()
+        ..imageFilter = ui.ImageFilter.compose(
+          outer: FrostedGlass.vivid,
+          inner: ui.ImageFilter.blur(sigmaX: 11 * scale, sigmaY: 11 * scale, tileMode: TileMode.clamp),
+        ),
+    );
+    canvas.drawImage(small, Offset.zero, Paint());
+    canvas.restore();
+    final picture = recorder.endRecording();
+    host.show(this, picture.toImageSync(small.width, small.height));
+    picture.dispose();
+    small.dispose();
   }
 }
 
@@ -1803,7 +2276,7 @@ class _OrbNotesState extends State<_OrbNotes> {
         if (!size.isFinite || size.isEmpty) return const SizedBox.shrink();
         final t = widget.now();
         final scene = model.scene;
-        final r = full ? 17.0 : 13.0;
+        final r = full ? 19.0 : 13.0;
         // (where, one line, short form for two lines, sun)
         final notes = <(Offset, String, String, bool)>[];
         final sp = scene.sunProgress;
@@ -1852,7 +2325,7 @@ class _OrbNotesState extends State<_OrbNotes> {
               textAlign: TextAlign.center,
               textScaler: scaler,
             )..layout();
-            final w = tp.width + 14, h = tp.height + 6;
+            final w = tp.width + 18, h = tp.height + 6;
             tp.dispose();
             final toEdge = c.dx < size.width / 2;
             final left = Offset(c.dx - gap - w, c.dy - h / 2), right = Offset(c.dx + gap, c.dy - h / 2);
@@ -1908,12 +2381,8 @@ class _OrbNotesState extends State<_OrbNotes> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: open,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: const BoxDecoration(
-                      color: Color(0x2E000000),
-                      borderRadius: BorderRadius.all(Radius.circular(10)),
-                    ),
+                  child: Glass(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                     child: Text(spot.$2, style: style, textAlign: TextAlign.center, softWrap: false),
                   ),
                 ),

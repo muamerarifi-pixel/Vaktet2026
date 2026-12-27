@@ -326,13 +326,7 @@ class _NoteChip extends StatelessWidget {
     );
     const padding = EdgeInsets.fromLTRB(10, 4, 12, 4);
     if (onSky) {
-      return Glass(
-        fill: const Color(0x1FFFFFFF),
-        border: const Color(0x33FFFFFF),
-        blur: 10,
-        padding: padding,
-        child: row,
-      );
+      return Glass(padding: padding, child: row);
     }
     return Container(
       padding: padding,
@@ -395,7 +389,7 @@ class _SkyTipCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
       decoration: BoxDecoration(
         color: const Color(0x14FFFFFF),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Shape.inner),
         border: Border.all(color: const Color(0x1FFFFFFF)),
       ),
       child: Text.rich(
@@ -426,7 +420,7 @@ class _TipCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 17),
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(Shape.card),
         border: Border.all(color: c.line),
       ),
       child: Column(
@@ -462,7 +456,7 @@ class AlarmCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(Shape.card),
         border: Border.all(color: c.line),
       ),
       child: Row(
@@ -509,7 +503,7 @@ class TimesList extends StatelessWidget {
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: c.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(Shape.card),
         border: Border.all(color: c.line),
       ),
       child: Column(
@@ -562,7 +556,10 @@ class _TimeRow extends StatelessWidget {
         children: [
           Container(
             padding: EdgeInsets.symmetric(horizontal: narrow ? 12 : 16, vertical: narrow ? 12 : 13),
-            decoration: BoxDecoration(color: isNext ? c.accentSoft : null, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(
+              color: isNext ? c.accentSoft : null,
+              borderRadius: BorderRadius.circular(Shape.inner),
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -602,63 +599,54 @@ class SkyTimesSheet extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(Shape.sheet),
         boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 30, offset: Offset(0, 10))],
       ),
       // frosted glass: the sky blurred behind, under a dark tint so the times read over the brightest day
-      child: SheetGlass(
-        radius: 26,
-        sigma: 22,
+      child: FrostedGlass(
         padding: const EdgeInsets.all(8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // the grab handle
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(color: const Color(0x66FFFFFF), borderRadius: BorderRadius.circular(2)),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-            child: Row(
-              children: [
-                Text(
-                  c.isToday ? 'VAKTET E SOTME' : 'VAKTET E DITËS',
-                  style: vt(12.5, 800, color: const Color(0xC7FFFFFF), ls: .08, height: 1.4),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    c.city.name,
-                    textAlign: TextAlign.end,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: vt(13.5, 700, color: const Color(0xC7FFFFFF), height: 1.4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetHandle(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              child: Row(
+                children: [
+                  Text(
+                    c.isToday ? 'VAKTET E SOTME' : 'VAKTET E DITËS',
+                    style: vt(12.5, 800, color: const Color(0xC7FFFFFF), ls: .08, height: 1.4),
                   ),
-                ),
-              ],
-            ),
-          ),
-          for (final row in model.rows)
-            if (!c.city.isUmrah || (row.key != PrayerKey.sabah && row.key != PrayerKey.dhuhr))
-              _SkyTimeRow(
-                row: row,
-                isNext: identical(row, model.nextRow),
-                isPast: model.isPast(row, now),
-                kaza: c.kazaOf(row.key),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      c.city.name,
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: vt(13.5, 700, color: const Color(0xC7FFFFFF), height: 1.4),
+                    ),
+                  ),
+                ],
               ),
-          if (c.city.isUmrah) _KosovoTimeRow(nowUtcMs: c.now, cityOffsetMin: c.city.fixedUtcOffsetMin ?? 180),
-          if (model.alarm != null) _SkyAlarmRow(alarm: model.alarm!),
-          _UmrahSheetButton(controller: c),
-          _SkyNotes(controller: c),
-          if (c.on(Feature.tips)) TipsSection(controller: c, onSky: true),
-          const SizedBox(height: 4),
-        ],
-      ),
+            ),
+            for (final row in model.rows)
+              if (!c.city.isUmrah || (row.key != PrayerKey.sabah && row.key != PrayerKey.dhuhr))
+                _SkyTimeRow(
+                  row: row,
+                  isNext: identical(row, model.nextRow),
+                  isPast: model.isPast(row, now),
+                  kaza: c.kazaOf(row.key),
+                ),
+            if (c.city.isUmrah) _KosovoTimeRow(nowUtcMs: c.now, cityOffsetMin: c.city.fixedUtcOffsetMin ?? 180),
+            if (model.alarm != null) _SkyAlarmRow(alarm: model.alarm!),
+            _UmrahSheetButton(controller: c),
+            _SkyNotes(controller: c),
+            if (c.on(Feature.tips)) TipsSection(controller: c, onSky: true),
+            const SizedBox(height: 4),
+          ],
+        ),
       ),
     );
   }
@@ -687,7 +675,7 @@ class _SkyTimeRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
           color: isNext ? const Color(0x2EFFFFFF) : null,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(Shape.inner),
           border: isNext ? Border.all(color: const Color(0x33FFFFFF)) : null,
         ),
         child: Row(
@@ -696,7 +684,9 @@ class _SkyTimeRow extends StatelessWidget {
             Expanded(
               child: Row(
                 children: [
-                  Flexible(child: Text(row.name, style: vt(16.5, weight, color: color, height: 1.4))),
+                  Flexible(
+                    child: Text(row.name, style: vt(16.5, weight, color: color, height: 1.4)),
+                  ),
                   if (kaza > 0) ...[const SizedBox(width: 8), KazaChip(count: kaza)],
                 ],
               ),
@@ -729,7 +719,7 @@ class _KosovoTimeRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: const Color(0x14FFFFFF),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(Shape.inner),
         border: Border.all(color: const Color(0x1FFFFFFF)),
       ),
       child: Row(
@@ -761,7 +751,7 @@ class _UmrahSheetButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
             color: isUmrah ? const Color(0x22F5D27E) : const Color(0x14FFFFFF),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(Shape.inner),
             border: Border.all(color: isUmrah ? const Color(0x66F5D27E) : const Color(0x1FFFFFFF)),
           ),
           child: Row(
@@ -769,19 +759,10 @@ class _UmrahSheetButton extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Udhëzuesi & Duatë e Umres (offline)',
-                  style: vt(
-                    13.5,
-                    750,
-                    color: isUmrah ? const Color(0xFFFFE6A8) : const Color(0xEBFFFFFF),
-                    height: 1.3,
-                  ),
+                  style: vt(13.5, 750, color: isUmrah ? const Color(0xFFFFE6A8) : const Color(0xEBFFFFFF), height: 1.3),
                 ),
               ),
-              SvgIcon(
-                VIcon.stepNext,
-                size: 16,
-                color: isUmrah ? const Color(0xFFFFE6A8) : const Color(0xB3FFFFFF),
-              ),
+              SvgIcon(VIcon.stepNext, size: 16, color: isUmrah ? const Color(0xFFFFE6A8) : const Color(0xB3FFFFFF)),
             ],
           ),
         ),
@@ -803,7 +784,7 @@ class _SkyAlarmRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: const Color(0x14FFFFFF),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(Shape.inner),
         border: Border.all(color: const Color(0x1FFFFFFF)),
       ),
       child: Row(
@@ -842,7 +823,7 @@ class _SkyNotes extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 9),
       decoration: BoxDecoration(
         color: const Color(0x14FFFFFF),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(Shape.inner),
         border: Border.all(color: const Color(0x1FFFFFFF)),
       ),
       child: Column(
@@ -922,11 +903,8 @@ class HomeAlarm extends StatelessWidget {
       label: 'Alarmi për sabah ${alarm.time}, ${alarm.sub}',
       excludeSemantics: true,
       child: Glass(
-        radius: 18,
-        blur: 12,
-        fill: const Color(0x1FFFFFFF),
-        border: const Color(0x38FFFFFF),
-        padding: const EdgeInsets.fromLTRB(12, 7, 14, 7),
+        radius: Shape.card,
+        padding: const EdgeInsets.fromLTRB(14, 9, 16, 9),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

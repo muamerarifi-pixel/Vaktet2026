@@ -11,10 +11,13 @@ import '../state/notification_service.dart';
 import 'colors.dart';
 import 'dhikr.dart';
 import 'finger.dart';
+import 'glass.dart';
+import 'haptics.dart';
 import 'month_view.dart';
 import 'muhasebe.dart';
 import 'muhasebe_windows.dart';
 import 'next_card.dart';
+import 'pond.dart';
 import 'pulse.dart';
 import 'settings.dart';
 import 'sky.dart';
@@ -55,6 +58,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   /// The glass of the countdown and of the times on the sky blur one shared picture of the sky behind them.
   final BackdropKey _backdrop = BackdropKey();
 
+  /// The sky blurred once, for the pills that lie on it.
+  final FrostHost _frost = FrostHost();
+
   /// How tall the sheet is on the screen, so it follows the finger exactly.
   double _sheetSize = 380;
 
@@ -76,7 +82,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     if (want == _sky.isHeldBy(this)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      want ? _sky.hold(this) : _sky.release(this);
+      want ? _sky.hold(this, calm: true) : _sky.release(this);
     });
   }
 
@@ -120,7 +126,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     widget.controller.stop();
     DhikrWaterRipples.shared.clear();
     TreeInteraction.shared.clear();
+    Pond.shared.clear();
     _sky.release(this);
+    _frost.dispose();
     _follow.dispose();
     _sheet.dispose();
     _sheetShown.dispose();
@@ -138,14 +146,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       widget.controller.stop();
       DhikrWaterRipples.shared.clear();
       TreeInteraction.shared.clear();
+      Pond.shared.clear();
       _sky.release(this);
       if (_resumed) setState(() => _resumed = false);
     }
   }
 
-  void _haptic() {
-    if (widget.controller.on(Feature.haptics)) HapticFeedback.selectionClick();
-  }
+  void _haptic() => Haptics.tick();
 
   // ---------- Swiping the prayer times up over the full-screen sky ----------
 
@@ -270,7 +277,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
         !MediaQuery.disableAnimationsOf(context) &&
         c.on(Feature.skyLife) &&
         (wide || fullSky) &&
-        _resumed;
+        _resumed &&
+        // it rests under a sheet that covers it, so the sheet has the phone to itself
+        (ModalRoute.of(context)?.isCurrent ?? true);
+    Haptics.enabled = c.on(Feature.haptics);
     _syncSky(live);
     final clock = live ? _sky : null;
     if (!fullSky && (_sheet.value != 0 || _sheet.isAnimating)) {
@@ -294,7 +304,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       systemNavigationBarContrastEnforced: false,
     );
 
-    final header = _Header(controller: c, onSky: fullSky, wide: wide);
+    final header = _Header(controller: c, onSky: !wide, wide: wide);
 
     Widget body;
     String layout;
@@ -345,44 +355,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     final instant = MediaQuery.disableAnimationsOf(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlay,
-      child: Scaffold(
-        backgroundColor: colors.bg,
-        // the month slides down from the top over the sky, and back up again; the rest cross-fades
-        body: AnimatedSwitcher(
-          duration: instant ? Duration.zero : const Duration(milliseconds: 340),
-          reverseDuration: instant ? Duration.zero : const Duration(milliseconds: 280),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) {
-            final key = (child.key as ValueKey<String>?)?.value ?? '';
-            if (key.startsWith('month')) {
-              return _MonthLayer(
-                child: SlideTransition(
-                  position: Tween(begin: const Offset(0, -1), end: Offset.zero).animate(animation),
-                  child: child,
-                ),
-              );
-            }
-            return FadeTransition(opacity: animation, child: child);
-          },
-          layoutBuilder: (current, previous) => Stack(
-            fit: StackFit.expand,
-            children: [
-              // the month always slides over the sky, coming and going
-              ...previous.where((w) => !_isMonth(w)),
-              if (current != null && !_isMonth(current)) current,
-              ...previous.where(_isMonth),
-              if (current != null && _isMonth(current)) current,
-            ],
-          ),
-          child: Stack(
-            key: ValueKey(_switchKey(layout)),
-            fit: StackFit.expand,
-            children: [
-              if (!fullSky) ColoredBox(color: colors.bg),
-              if (!fullSky) PageGlow(phase: model.phase),
-              body,
-            ],
+      child: FrostScope(
+        host: _frost,
+        child: Scaffold(
+          backgroundColor: colors.bg,
+          // the month slides down from the top over the sky, and back up again; the rest cross-fades
+          body: AnimatedSwitcher(
+            duration: instant ? Duration.zero : const Duration(milliseconds: 340),
+            reverseDuration: instant ? Duration.zero : const Duration(milliseconds: 280),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              final key = (child.key as ValueKey<String>?)?.value ?? '';
+              if (key.startsWith('month')) {
+                return _MonthLayer(
+                  child: SlideTransition(
+                    position: Tween(begin: const Offset(0, -1), end: Offset.zero).animate(animation),
+                    child: child,
+                  ),
+                );
+              }
+              return FadeTransition(opacity: animation, child: child);
+            },
+            layoutBuilder: (current, previous) => Stack(
+              fit: StackFit.expand,
+              children: [
+                // the month always slides over the sky, coming and going
+                ...previous.where((w) => !_isMonth(w)),
+                if (current != null && !_isMonth(current)) current,
+                ...previous.where(_isMonth),
+                if (current != null && _isMonth(current)) current,
+              ],
+            ),
+            child: Stack(
+              key: ValueKey(_switchKey(layout)),
+              fit: StackFit.expand,
+              children: [
+                if (wide) ColoredBox(color: colors.bg),
+                if (wide) PageGlow(phase: model.phase),
+                if (!wide && !fullSky) FrostPage(color: colors.bg),
+                body,
+              ],
+            ),
           ),
         ),
       ),
@@ -499,166 +513,193 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
           }
           if (!c.on(Feature.dhikrTap)) return;
           final size = MediaQuery.sizeOf(context);
-          if (c.on(Feature.landscape) && TreeInteraction.isTreeHit(details.localPosition, size)) return;
+          final land = c.on(Feature.landscape);
+          if (land && TreeInteraction.isTreeHit(details.localPosition, size)) return;
           final hit = c.tapDhikr();
           if (hit == null) return;
-          if (widget.skyMotion && !MediaQuery.disableAnimationsOf(context)) {
+          // on the lake the water itself answers; a finished round is lit on the sky wherever it was tapped
+          final water = land && Pond.isWater(details.localPosition, size) && hit == DhikrMilestone.none;
+          if (!water && widget.skyMotion && !MediaQuery.disableAnimationsOf(context)) {
             DhikrWaterRipples.shared.spawn(details.localPosition, milestone: hit);
           }
-          if (c.on(Feature.haptics)) {
-            switch (hit) {
-              case DhikrMilestone.complete100:
-                HapticFeedback.heavyImpact();
-              case DhikrMilestone.cycle33:
-                HapticFeedback.mediumImpact();
-              case DhikrMilestone.none:
-                HapticFeedback.selectionClick();
-            }
+          switch (hit) {
+            case DhikrMilestone.complete100:
+              Haptics.heavy();
+            case DhikrMilestone.cycle33:
+              Haptics.medium();
+            case DhikrMilestone.none:
+              Haptics.tick();
           }
         },
-        child: BackdropGroup(
-          backdropKey: _backdrop,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // another day: its sky fades in over the last one
-              FadeSwap(
-                value: c.selected.epochDay,
-                duration: const Duration(milliseconds: 280),
-                expand: true,
-                child: NextCard(
-                  model: model,
-                  time: c.time,
-                  mode: SkyMode.full,
-                  clock: clock,
-                  countdownWeight: c.countdownWeight,
-                  countdownSize: c.countdownSize,
-                  countdownFont: c.countdownFont.family,
-                  gold: friday && model.friday,
-                  reveal: _sheet,
-                  options: options,
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (e) => _water(e.localPosition, down: true),
+          onPointerMove: (e) => _water(e.localPosition),
+          onPointerUp: (_) => Pond.shared.lift(),
+          onPointerCancel: (_) => Pond.shared.lift(),
+          child: BackdropGroup(
+            backdropKey: _backdrop,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // another day: its sky fades in over the last one
+                FadeSwap(
+                  value: c.selected.epochDay,
+                  duration: const Duration(milliseconds: 280),
+                  expand: true,
+                  child: NextCard(
+                    model: model,
+                    time: c.time,
+                    mode: SkyMode.full,
+                    clock: clock,
+                    countdownWeight: c.countdownWeight,
+                    countdownSize: c.countdownSize,
+                    countdownFont: c.countdownFont.family,
+                    gold: friday && model.friday,
+                    reveal: _sheet,
+                    options: options,
+                  ),
                 ),
-              ),
-              PrayerPulse(
-                target: model.card?.target,
-                now: c.now,
-                // a moment of light when a prayer time comes: it lasts a few seconds
-                enabled: widget.skyMotion && !MediaQuery.disableAnimationsOf(context) && c.isToday && c.on(Feature.pulse),
-              ),
-              Column(
-                children: [
-                  header,
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(16, 4, 16, 10 + bottomInset),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              FadeTransition(
-                                opacity: fadeOut,
-                                child: DateRow(controller: c, onSky: true, onTapDate: _openMonth),
-                              ),
-                              if (!c.isToday)
+                PrayerPulse(
+                  target: model.card?.target,
+                  now: c.now,
+                  // a moment of light when a prayer time comes: it lasts a few seconds
+                  enabled:
+                      widget.skyMotion && !MediaQuery.disableAnimationsOf(context) && c.isToday && c.on(Feature.pulse),
+                ),
+                Column(
+                  children: [
+                    header,
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(16, 4, 16, 10 + bottomInset),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                                 FadeTransition(
                                   opacity: fadeOut,
-                                  child: Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(top: 8),
-                                      child: PillButton(label: 'Kthehu te sot', onTap: c.selectToday, onSky: true),
+                                  child: DateRow(controller: c, onSky: true, onTapDate: _openMonth),
+                                ),
+                                if (!c.isToday)
+                                  FadeTransition(
+                                    opacity: fadeOut,
+                                    child: Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: PillButton(label: 'Kthehu te sot', onTap: c.selectToday, onSky: true),
+                                      ),
                                     ),
                                   ),
+                                const Spacer(),
+                                FadeTransition(
+                                  opacity: fadeOut,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (muhasebe) ...[MuhasebeCard(controller: c), const SizedBox(height: 8)],
+                                      if (alarm != null) ...[HomeAlarm(alarm: alarm), const SizedBox(height: 8)],
+                                      if (second != null) ...[second, const SizedBox(height: 4)],
+                                      if (nafile != null) ...[SmallLine(text: nafile.text), const SizedBox(height: 4)],
+                                      if (hints) SwipeHint(onTap: () => _settleSheet(true)),
+                                    ],
+                                  ),
                                 ),
-                              const Spacer(),
-                              FadeTransition(
-                                opacity: fadeOut,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (muhasebe) ...[MuhasebeCard(controller: c), const SizedBox(height: 8)],
-                                    if (alarm != null) ...[HomeAlarm(alarm: alarm), const SizedBox(height: 8)],
-                                    if (second != null) ...[second, const SizedBox(height: 4)],
-                                    if (nafile != null) ...[SmallLine(text: nafile.text), const SizedBox(height: 4)],
-                                    if (hints) SwipeHint(onTap: () => _settleSheet(true)),
-                                  ],
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          bottom: bottomInset + 14 + (hints ? 44 : 0) + (nafile != null ? 24 : 0) + (second != null ? 24 : 0) + (alarm != null ? 48 : 0) + (muhasebe ? 52 : 0),
-                          child: FadeTransition(
-                            opacity: fadeOut,
-                            child: Center(
-                              child: DhikrPill(
-                                state: c.dhikr,
-                                enabled: c.on(Feature.dhikrTap),
-                                haptics: c.on(Feature.haptics),
-                                onSwitchMode: c.nextDhikrMode,
-                                onReset: c.resetDhikr,
+                          Positioned(
+                            left: 16,
+                            right: 16,
+                            bottom:
+                                bottomInset +
+                                14 +
+                                (hints ? 44 : 0) +
+                                (nafile != null ? 24 : 0) +
+                                (second != null ? 24 : 0) +
+                                (alarm != null ? 54 : 0) +
+                                (muhasebe ? 56 : 0),
+                            child: FadeTransition(
+                              opacity: fadeOut,
+                              child: Center(
+                                child: DhikrPill(
+                                  state: c.dhikr,
+                                  enabled: c.on(Feature.dhikrTap),
+                                  haptics: c.on(Feature.haptics),
+                                  onSwitchMode: c.nextDhikrMode,
+                                  onReset: c.resetDhikr,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Positioned.fill(
-                          child: ClipRect(
-                            child: LayoutBuilder(
-                              // the sheet is always laid out, so it is ready (and its height known) for the first
-                              // swipe; it is painted only while open, and moves as one finished picture (drawn
-                              // once, then only moved on each frame of the swipe)
-                              builder: (context, box) => RepaintBoundary(
-                                child: AnimatedBuilder(
-                                  animation: _sheet,
-                                  child: RepaintBoundary(
-                                    child: _MeasureSize(
-                                      onSize: (size) {
-                                        if (size.height > 0) _sheetSize = size.height;
-                                      },
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.bottomCenter,
-                                        child: SizedBox(
-                                          width: box.maxWidth,
-                                          child: Padding(
-                                            padding: EdgeInsets.only(bottom: bottomInset),
-                                            child: SkyTimesSheet(controller: c),
+                          Positioned.fill(
+                            child: ClipRect(
+                              child: LayoutBuilder(
+                                // the sheet is always laid out, so it is ready (and its height known) for the first
+                                // swipe; it is painted only while open, and moves as one finished picture (drawn
+                                // once, then only moved on each frame of the swipe)
+                                builder: (context, box) => RepaintBoundary(
+                                  child: AnimatedBuilder(
+                                    animation: _sheet,
+                                    child: RepaintBoundary(
+                                      child: _MeasureSize(
+                                        onSize: (size) {
+                                          if (size.height > 0) _sheetSize = size.height;
+                                        },
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.bottomCenter,
+                                          child: SizedBox(
+                                            width: box.maxWidth,
+                                            child: Padding(
+                                              padding: EdgeInsets.only(bottom: bottomInset),
+                                              child: SkyTimesSheet(controller: c),
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                  builder: (context, sheet) {
-                                    final v = _sheet.value;
-                                    return Align(
-                                      alignment: Alignment.bottomCenter,
-                                      child: ConstrainedBox(
-                                        constraints: BoxConstraints(maxHeight: box.maxHeight),
-                                        child: Offstage(
-                                          offstage: v == 0,
-                                          child: FractionalTranslation(translation: Offset(0, 1 - v), child: sheet),
+                                    builder: (context, sheet) {
+                                      final v = _sheet.value;
+                                      return Align(
+                                        alignment: Alignment.bottomCenter,
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(maxHeight: box.maxHeight),
+                                          child: Offstage(
+                                            offstage: v == 0,
+                                            child: FractionalTranslation(translation: Offset(0, 1 - v), child: sheet),
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                  },
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  /// A finger on the lake: rings where it comes down, and behind it as it goes.
+  void _water(Offset p, {bool down = false}) {
+    final c = widget.controller;
+    if (_sheet.value > 0 || !c.on(Feature.landscape) || !widget.skyMotion || MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
+    final size = MediaQuery.sizeOf(context);
+    if (!Pond.isWater(p, size) || TreeInteraction.isTreeHit(p, size)) return Pond.shared.lift();
+    down ? Pond.shared.touch(p) : Pond.shared.trail(p);
   }
 }
 
@@ -745,7 +786,7 @@ class _MonthFooter extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottom),
         decoration: BoxDecoration(
-          color: c.bg.withValues(alpha: .94),
+          color: const Color(0x33050914),
           border: Border(top: BorderSide(color: c.line)),
         ),
         child: Tap(
@@ -817,24 +858,16 @@ class _Header extends StatelessWidget {
                       Tap(
                         onTap: () => showUmrahGuide(context, controller),
                         label: 'Udhëzuesi i Umres',
-                        child: Container(
-                          height: 40,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: onSky ? const Color(0x2CF5D27E) : const Color(0x20D4A23A),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: onSky ? const Color(0x78F5D27E) : const Color(0x55D4A23A),
-                            ),
-                          ),
-                          child: Text(
-                            'Umre',
-                            style: vt(
-                              13.5,
-                              800,
-                              color: onSky ? const Color(0xFFFFE8AE) : context.colors.accent,
-                              height: 1.2,
+                        child: Glass(
+                          gold: true,
+                          child: SizedBox(
+                            height: 42,
+                            child: Center(
+                              widthFactor: 1,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 13),
+                                child: Text('Umre', style: vt(13.5, 800, color: const Color(0xFFFFE8AE), height: 1.2)),
+                              ),
                             ),
                           ),
                         ),

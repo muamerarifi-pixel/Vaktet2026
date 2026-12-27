@@ -6,6 +6,7 @@ import '../logic/format.dart';
 import '../logic/prayer.dart';
 import '../state/app_controller.dart';
 import 'colors.dart';
+import 'glass.dart';
 import 'text.dart';
 import 'today_view.dart' show noteText;
 import 'widgets.dart';
@@ -76,56 +77,55 @@ class MonthPanel extends StatelessWidget {
         ),
         // the column headings stay in place; only the days scroll under them
         Expanded(
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: colors.line),
-            ),
-            child: Column(
-              children: [
-                _HeaderRow(narrow: narrow),
-                Expanded(
-                  child: ListView.builder(
-                    // each month starts at its first day
-                    key: ValueKey('$y-$m'),
-                    physics: const ClampingScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    itemCount: days + 1,
-                    itemBuilder: (context, i) {
-                      if (i == days) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                              child: Text(
-                                'Kolona e drekës tregon hyrjen e kohës. Dreka falet në 12:00 në dimër dhe në 13:00 në verë.',
-                                textAlign: TextAlign.center,
-                                style: vt(13, 500, color: colors.muted),
+          child: Glass(
+            radius: Shape.card,
+            tint: colors.dark ? const Color(0x66070C1C) : colors.surface,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(Shape.card),
+              child: Column(
+                children: [
+                  _HeaderRow(narrow: narrow),
+                  Expanded(
+                    child: ListView.builder(
+                      // each month starts at its first day
+                      key: ValueKey('$y-$m'),
+                      physics: const ClampingScrollPhysics(),
+                      padding: EdgeInsets.zero,
+                      itemCount: days + 1,
+                      itemBuilder: (context, i) {
+                        if (i == days) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                                child: Text(
+                                  'Kolona e drekës tregon hyrjen e kohës. Dreka falet në 12:00 në dimër dhe në 13:00 në verë.',
+                                  textAlign: TextAlign.center,
+                                  style: vt(13, 500, color: colors.muted),
+                                ),
                               ),
-                            ),
-                            if (marked.isNotEmpty) _MarkedDays(marked: marked, controller: c),
-                            const SizedBox(height: 12),
-                          ],
+                              if (marked.isNotEmpty) _MarkedDays(marked: marked, controller: c),
+                              const SizedBox(height: 12),
+                            ],
+                          );
+                        }
+                        final day = Day(y, m, i + 1);
+                        return _DayRow(
+                          day: day,
+                          last: i + 1 == days,
+                          narrow: narrow,
+                          controller: c,
+                          onTap: () {
+                            c.select(day);
+                            onPick();
+                          },
                         );
-                      }
-                      final day = Day(y, m, i + 1);
-                      return _DayRow(
-                        day: day,
-                        last: i + 1 == days,
-                        narrow: narrow,
-                        controller: c,
-                        onTap: () {
-                          c.select(day);
-                          onPick();
-                        },
-                      );
-                    },
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

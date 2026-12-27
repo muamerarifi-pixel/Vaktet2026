@@ -1,7 +1,7 @@
 name: vaktet
 description: "Vaktet – kohët e namazit në Kosovë sipas Takvimit të Bashkësisë Islame të Kosovës. Punon pa internet."
 publish_to: 'none'
-version: 1.9.32+49
+version: 1.10.0+50
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
@@ -18,6 +18,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/sky.frag
+    - shaders/pond.frag
+    - shaders/tree.frag
+    - shaders/cloud.frag
+    - shaders/moon.frag
   fonts:
     - family: Figtree
       fonts:

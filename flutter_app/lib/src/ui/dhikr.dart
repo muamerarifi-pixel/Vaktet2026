@@ -3,11 +3,12 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../logic/prayer.dart';
 import 'colors.dart' show SkyPalette, skyPalettes;
 import 'sky.dart' show SkyClock;
+import 'glass.dart';
+import 'haptics.dart';
 import 'text.dart';
 
 /// Supported home-screen tap dhikr & Umrah ritual modes.
@@ -158,13 +159,7 @@ class DhikrSnapshot {
             ? DhikrMilestone.cycle33
             : DhikrMilestone.none;
     }
-    return DhikrSnapshot(
-      mode: mode,
-      count: nextCount,
-      dailyTotal: nextDaily,
-      revision: revision + 1,
-      milestone: hit,
-    );
+    return DhikrSnapshot(mode: mode, count: nextCount, dailyTotal: nextDaily, revision: revision + 1, milestone: hit);
   }
 }
 
@@ -197,10 +192,7 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
   static const Duration _idleHideDelay = Duration(milliseconds: 4200);
   static const Duration _goldGlowDuration = Duration(milliseconds: 950);
 
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 170),
-  );
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 170));
 
   Timer? _hideTimer;
   Timer? _goldTimer;
@@ -271,12 +263,12 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
   }
 
   void _handleTapPill() {
-    if (widget.haptics) HapticFeedback.selectionClick();
+    Haptics.tick();
     widget.onSwitchMode();
   }
 
   void _handleLongPressPill() {
-    if (widget.haptics) HapticFeedback.mediumImpact();
+    Haptics.medium();
     widget.onReset();
   }
 
@@ -292,8 +284,6 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
     final targetOpacity = _visible ? 1.0 : (staySoft ? 0.72 : 0.0);
     final interactive = _visible || staySoft;
 
-    final borderColor = gold ? const Color(0xAAF5D27E) : const Color(0x3DFFFFFF);
-    final fillColor = gold ? const Color(0x30F5D27E) : const Color(0x22FFFFFF);
     final dotColor = gold ? const Color(0xFFFFE29A) : const Color(0xD8FFFFFF);
     final barColor = gold ? const Color(0xE8F5D27E) : const Color(0x99FFFFFF);
 
@@ -325,149 +315,106 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
                   behavior: HitTestBehavior.opaque,
                   onTap: _handleTapPill,
                   onLongPress: _handleLongPressPill,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOut,
-                      decoration: BoxDecoration(
-                        color: const Color(0x240A0E1E),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOut,
-                        decoration: BoxDecoration(
-                          color: fillColor,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: borderColor, width: gold ? 1.2 : 1.0),
-                        ),
-                        child: Stack(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(14, 7, 14, 9),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  AnimatedContainer(
-                                    duration: const Duration(milliseconds: 260),
-                                    width: 5.5,
-                                    height: 5.5,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: dotColor,
-                                      boxShadow: gold
-                                          ? const [BoxShadow(color: Color(0x99F5D27E), blurRadius: 6, spreadRadius: 1)]
-                                          : null,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 180),
-                                    child: Text(
-                                      snap.phrase,
-                                      key: ValueKey(snap.phrase),
-                                      style: vt(
-                                        13,
-                                        600,
-                                        color: gold ? const Color(0xFFFFF3D1) : const Color(0xEBFFFFFF),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 130),
-                                    transitionBuilder: (child, anim) => FadeTransition(
-                                      opacity: anim,
-                                      child: SlideTransition(
-                                        position: Tween<Offset>(
-                                          begin: const Offset(0, 0.24),
-                                          end: Offset.zero,
-                                        ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-                                        child: child,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      '${snap.displayCount}',
-                                      key: ValueKey('${snap.mode.name}-${snap.displayCount}'),
-                                      style: vt(
-                                        13.5,
-                                        800,
-                                        color: gold ? const Color(0xFFFFE6A8) : Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                  if (snap.cycleTarget != null)
-                                    Text(
-                                      '/${snap.cycleTarget}',
-                                      style: vt(
-                                        11.5,
-                                        600,
-                                        color: const Color(0x99FFFFFF),
-                                      ),
-                                    ),
-                                  if (dirHint != null) ...[
-                                    Container(
-                                      margin: const EdgeInsets.symmetric(horizontal: 9),
-                                      width: 1,
-                                      height: 11,
-                                      color: const Color(0x38FFFFFF),
-                                    ),
-                                    Text(
-                                      dirHint,
-                                      style: vt(
-                                        11.5,
-                                        650,
-                                        color: gold ? const Color(0xFFFFE6A8) : const Color(0xC7FFFFFF),
-                                      ),
-                                    ),
-                                  ] else if (showDaily) ...[
-                                    Container(
-                                      margin: const EdgeInsets.symmetric(horizontal: 9),
-                                      width: 1,
-                                      height: 11,
-                                      color: const Color(0x38FFFFFF),
-                                    ),
-                                    Text(
-                                      'Sot ${snap.dailyTotal}',
-                                      style: vt(
-                                        11.5,
-                                        500,
-                                        color: const Color(0x9EFFFFFF),
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                  child: Glass(
+                    gold: gold,
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 260),
+                                width: 5.5,
+                                height: 5.5,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: dotColor,
+                                  boxShadow: gold
+                                      ? const [BoxShadow(color: Color(0x99F5D27E), blurRadius: 6, spreadRadius: 1)]
+                                      : null,
+                                ),
                               ),
-                            ),
-                            // Whisper-thin luminous progress line along the bottom curve
-                            Positioned(
-                              left: 12,
-                              right: 12,
-                              bottom: 0,
-                              child: SizedBox(
-                                height: 2.0,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(2),
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: TweenAnimationBuilder<double>(
-                                      tween: Tween<double>(end: snap.progress),
-                                      duration: const Duration(milliseconds: 190),
-                                      curve: Curves.easeOutCubic,
-                                      builder: (context, value, _) => FractionallySizedBox(
-                                        widthFactor: value.clamp(0.0, 1.0),
-                                        heightFactor: 1.0,
-                                        child: ColoredBox(color: barColor),
-                                      ),
-                                    ),
+                              const SizedBox(width: 8),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 180),
+                                child: Text(
+                                  snap.phrase,
+                                  key: ValueKey(snap.phrase),
+                                  style: vt(13, 600, color: gold ? const Color(0xFFFFF3D1) : const Color(0xEBFFFFFF)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 130),
+                                transitionBuilder: (child, anim) => FadeTransition(
+                                  opacity: anim,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, 0.24),
+                                      end: Offset.zero,
+                                    ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+                                    child: child,
+                                  ),
+                                ),
+                                child: Text(
+                                  '${snap.displayCount}',
+                                  key: ValueKey('${snap.mode.name}-${snap.displayCount}'),
+                                  style: vt(13.5, 800, color: gold ? const Color(0xFFFFE6A8) : Colors.white),
+                                ),
+                              ),
+                              if (snap.cycleTarget != null)
+                                Text('/${snap.cycleTarget}', style: vt(11.5, 600, color: const Color(0x99FFFFFF))),
+                              if (dirHint != null) ...[
+                                Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 9),
+                                  width: 1,
+                                  height: 11,
+                                  color: const Color(0x38FFFFFF),
+                                ),
+                                Text(
+                                  dirHint,
+                                  style: vt(11.5, 650, color: gold ? const Color(0xFFFFE6A8) : const Color(0xC7FFFFFF)),
+                                ),
+                              ] else if (showDaily) ...[
+                                Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 9),
+                                  width: 1,
+                                  height: 11,
+                                  color: const Color(0x38FFFFFF),
+                                ),
+                                Text('Sot ${snap.dailyTotal}', style: vt(11.5, 500, color: const Color(0x9EFFFFFF))),
+                              ],
+                            ],
+                          ),
+                        ),
+                        // Whisper-thin luminous progress line along the bottom curve
+                        Positioned(
+                          left: 18,
+                          right: 18,
+                          bottom: 1.5,
+                          child: SizedBox(
+                            height: 2.0,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween<double>(end: snap.progress),
+                                  duration: const Duration(milliseconds: 190),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, value, _) => FractionallySizedBox(
+                                    widthFactor: value.clamp(0.0, 1.0),
+                                    heightFactor: 1.0,
+                                    child: ColoredBox(color: barColor),
                                   ),
                                 ),
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -575,11 +522,7 @@ class DhikrWaterRipples extends ChangeNotifier {
   }
 
   /// Derives serene liquid-surface crest & refraction colors matching the live sky phase.
-  static ({Color crest, Color shimmer, Color core}) paletteFor(
-    SkyPhase phase, {
-    bool dark = false,
-    bool gold = false,
-  }) {
+  static ({Color crest, Color shimmer, Color core}) paletteFor(SkyPhase phase, {bool dark = false, bool gold = false}) {
     if (gold) {
       const crest = Color(0xFFFFF3D1);
       const shimmer = Color(0xFFF5D27E);
@@ -646,7 +589,13 @@ class DhikrWaterRipples extends ChangeNotifier {
         final sp = (dt / sheenDur).clamp(0.0, 1.0);
         final se = 1.0 - math.pow(1.0 - sp, 2.2);
         final sheenR = 4.0 + se * (isMilestone ? 18.0 : 13.0);
-        final sheenA = math.pow(1.0 - sp, 1.7) * (isComplete ? 0.16 : isMilestone ? 0.13 : 0.10);
+        final sheenA =
+            math.pow(1.0 - sp, 1.7) *
+            (isComplete
+                ? 0.16
+                : isMilestone
+                ? 0.13
+                : 0.10);
         if (sheenA > 0.003) {
           final sheenPaint = Paint()
             ..shader = ui.Gradient.radial(

@@ -1,14 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../logic/prayer.dart';
 import 'colors.dart';
+import 'tree.dart';
 import 'tree_interaction.dart';
-
-bool get _isAndroidRich => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 /// The land under the full-screen sky, as it looks from a valley: a far mountain range, low and pale with
 /// distance, wooded ridges one in front of the other with mist lying between them, a lake that mirrors them, and
@@ -20,19 +18,13 @@ bool get _isAndroidRich => !kIsWeb && defaultTargetPlatform == TargetPlatform.an
 /// warmed on the side of the low sun at sunrise and sunset. No snow and no ice: the calendar cannot know the
 /// weather.
 ///
-/// Nothing here moves: it is painted into a still picture of the sky (StillSky, in sky.dart), again only when the
-/// light changes (about once a minute).
+/// Nothing in it moves but the water and the tree, which are drawn by programs of their own (pond.dart): the rest is
+/// painted into still pictures (StillSky, in sky.dart), again only when the light changes (about once a minute).
 ///
 /// Laid out in a box at the bottom of the screen: x from 0 to 400 across, v from 0 (the top of the box) to 100
 /// (the bottom of the screen); the far range rises a little above the box.
 class Landscape {
-  Landscape({
-    required this.size,
-    required this.pal,
-    required this.scene,
-    required this.dim,
-    this.t = 0.0,
-  });
+  Landscape({required this.size, required this.pal, required this.scene, required this.dim});
 
   final Size size;
   final SkyPalette pal;
@@ -40,9 +32,6 @@ class Landscape {
 
   /// The dark theme's dimming of a colour.
   final Color Function(Color) dim;
-
-  /// Animation time in seconds for water shimmer, dynamic reflections, surface ripples, and tree breeze.
-  final double t;
 
   double get w => size.width;
   double get h => size.height;
@@ -103,7 +92,11 @@ class Landscape {
   }();
 
   /// Snow close by: white by day, grey-blue at night, a little brighter under the moon.
-  late final Color _snow = Color.lerp(_ink, const Color(0xFFF2F5FA), (.3 + .62 * _day + .3 * moonlight).clamp(0.0, .95))!;
+  late final Color _snow = Color.lerp(
+    _ink,
+    const Color(0xFFF2F5FA),
+    (.3 + .62 * _day + .3 * moonlight).clamp(0.0, .95),
+  )!;
 
   /// Bare rock far away: blue-grey by day, as dark as the rest at night.
   late final Color _rock = Color.lerp(_ink, const Color(0xFF4A5566), .55 * _day)!;
@@ -111,7 +104,7 @@ class Landscape {
   /// The mist in the valleys: grey-blue at night (brighter under the moon), white by day.
   late final Color _mist = Color.lerp(
     _air,
-    Color.lerp(const Color(0xFF8F99B0), const Color(0xFFF1F3F6), _day)!,
+    Color.lerp(const Color(0xFF7D92C2), const Color(0xFFF1F3F6), _day)!,
     .55 + .25 * moonlight,
   )!;
 
@@ -119,7 +112,11 @@ class Landscape {
   late final double _mistDepth = (.55 + .2 * moonlight - .25 * _day + .35 * scene.mist).clamp(0.0, .85);
 
   /// A layer [near] (0 the air – 1 the darkest ground) of [base].
-  Color _layer(Color base, double near) => Color.lerp(_air, base, near)!;
+  Color _layer(Color base, double near) =>
+      Color.lerp(_air, Color.lerp(base, _shadowAir, .34 * (1 - near * .55))!, near)!;
+
+  /// The colour that lies in the shadows of the land: the deep part of the sky, so the hills belong to their hour.
+  late final Color _shadowAir = Color.lerp(pal.colors[1], pal.colors.first, .35)!;
 
   // ---------- Shapes ----------
 
@@ -196,7 +193,7 @@ class Landscape {
     // the nearest hills rise on both sides and dip to the lake in the middle
     (
       _ridgeLine(
-        44,
+        41,
         const [(0, 14, 80, 1.6), (150, 3, 40, 2), (260, 2, 40, 2), (400, 16, 90, 1.6)],
         seed: 51,
         rough: 2.4,
@@ -206,7 +203,13 @@ class Landscape {
   ];
 
   /// Where the water begins.
-  static const double _waterV = 50;
+  static const double _waterV = 46;
+
+  /// The top of the water on the screen.
+  static double waterFor(Size size) => size.height - heightFor(size) * (1 - _waterV / 100);
+
+  /// How far up from the bottom of the screen the land reaches (the summits, with room to spare).
+  static double landFor(Size size) => heightFor(size) * 1.5;
 
   /// The outline of a ridge, reaching down under the water's edge (the nearer ones cover the rest); with
   /// [trees], a soft fuzz of treetops along its top.
@@ -242,34 +245,48 @@ class Landscape {
 
   // ---------- Painting ----------
 
-  TreeLeafPalette? _leafPalette;
-
-  /// Paints only the static mountains, wooded ridges, mirrored lake and shore (cached once per minute in StillSky).
-  void paintBackdrop(Canvas canvas) {
-    final recorder = ui.PictureRecorder();
-    final land = Canvas(recorder);
-    _farRange(land);
+  /// What stands behind the water: the far range, the wooded ridges and the mist between them. The water mirrors it.
+  void paintLand(Canvas canvas) {
+    _farRange(canvas);
     for (var i = 0; i < _woods.length; i++) {
-      _wood(land, i);
+      _wood(canvas, i);
     }
-    final picture = recorder.endRecording();
-
-    canvas.drawPicture(picture);
-    _lake(canvas, picture);
-    _shore(canvas);
-    picture.dispose();
+    _villages(canvas);
   }
 
-  /// Paints only the lakeside tree and active touch particles (repaints only when tapped, 0 fps when still).
-  void paintTreeAndInteraction(Canvas canvas) {
-    _tree(canvas);
-    TreeInteraction.shared.paint(canvas, size, t, _day > .3, scene, palette: _leafPalette);
+  /// The windows of a few houses across the lake, high enough on the near hills to be mirrored in it. They go out
+  /// one by one as the night goes on, and some are lit again for Sabah.
+  void _villages(Canvas canvas) {
+    final lights = scene.townLights;
+    if (lights <= .02) return;
+    final line = _woods.last.$1;
+    for (final (X, down, warmth, order) in _houses) {
+      if (order > lights) continue;
+      final i = (X / 2).floor().clamp(0, 199);
+      final c = Offset(x(X), y(math.min(line[i] + down, _waterV - 1.2)));
+      final color = dim(Color.lerp(const Color(0xFFFFB45E), const Color(0xFFFFE3AE), warmth)!);
+      canvas.drawCircle(
+        c,
+        5.5,
+        Paint()..shader = ui.Gradient.radial(c, 5.5, [color.withValues(alpha: .34), color.withValues(alpha: 0)]),
+      );
+      canvas.drawCircle(c, .85, Paint()..color = color.withValues(alpha: .95));
+    }
   }
 
-  void paint(Canvas canvas) {
-    paintBackdrop(canvas);
-    paintTreeAndInteraction(canvas);
-  }
+  static final List<(double, double, double, double)> _houses = () {
+    final rnd = math.Random(1912);
+    return [
+      for (final (at, n, wide) in const [(212.0, 5, 13.0), (300.0, 8, 20.0), (352.0, 5, 12.0), (150.0, 3, 9.0)])
+        for (var k = 0; k < n; k++)
+          (
+            at + (rnd.nextDouble() - .5) * 2 * wide,
+            2.2 + rnd.nextDouble() * 5.5,
+            rnd.nextDouble(),
+            rnd.nextDouble() * .97,
+          ),
+    ];
+  }();
 
   /// The far range: one silhouette, pale with distance, its foot lost in the mist; the side towards the sun a
   /// little lighter by day; the haze around it warm when the sun is low.
@@ -347,7 +364,8 @@ class Landscape {
     if (a <= .01) return;
     final mist = dim(_mist);
     canvas.drawRect(
-      Rect.fromLTRB(0, y(v - 9), w, y(v + 2)),
+      // down to the water: what stands in front of it covers it
+      Rect.fromLTRB(0, y(v - 9), w, y(_waterV)),
       Paint()
         ..shader = ui.Gradient.linear(Offset(0, y(v - 9)), Offset(0, y(v + 1)), [
           mist.withValues(alpha: 0),
@@ -356,14 +374,42 @@ class Landscape {
     );
   }
 
-  /// The lake: the land and the sky mirrored and softened, the sun's or the moon's path of light, and a few
-  /// still ripples.
-  void _lake(Canvas canvas, ui.Picture land) {
+  // ---------- The water ----------
+
+  /// The colours of the water, for the program that draws it.
+  late final Color waterDeep = dim(
+    Color.lerp(
+      Color.lerp(const Color(0xFF040A18), pal.colors.first, .45)!,
+      Color.lerp(const Color(0xFF0F3A4E), pal.colors.first, .35)!,
+      _day,
+    )!,
+  );
+  late final Color waterMist = dim(_mist);
+  double get waterHaze => (.35 + .55 * _mistDepth).clamp(0.0, 1.0);
+  double get dayPart => _day;
+
+  /// The path of light on the water: where it is, its colour and its strength; null when nothing shines on it.
+  late final (double, Color, double)? lightPath = () {
+    final sp = scene.sunProgress;
+    if (sp > -.02 && sp < 1.02) {
+      var c = Color.lerp(pal.sun, Colors.white, .2)!;
+      if (warm > .2) c = Color.lerp(c, const Color(0xFFFF9E44), warm * .6)!;
+      // high up, the sun's light is spread over the whole lake
+      return (sunX * w, dim(c), (.34 + .52 * warm) * daylight);
+    }
+    final m = scene.moon;
+    if (m.up && m.illumination > .05 && daylight < .5) {
+      return (m.x * w, dim(const Color(0xFFE9EDF8)), .62 * m.illumination * (1 - daylight));
+    }
+    return null;
+  }();
+
+  /// The lake without its program: the land mirrored in still water.
+  void paintStillWater(Canvas canvas) {
     final waterY = y(_waterV);
     final water = Rect.fromLTRB(0, waterY, w, h);
     canvas.save();
     canvas.clipRect(water);
-    // the sky, upside down
     canvas.drawRect(
       water,
       Paint()
@@ -372,1141 +418,278 @@ class Landscape {
           dim(Color.lerp(pal.colors[pal.colors.length ~/ 2], _ink, .6)!),
         ]),
     );
-    // the land, mirrored into the lake (softened reflection blur on Android APK)
     canvas.save();
-    if (_isAndroidRich) {
-      canvas.saveLayer(water, Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 0.65, sigmaY: 1.55));
-    }
     canvas.translate(0, 2 * waterY);
     canvas.scale(1, -1);
-    canvas.drawPicture(land);
-    if (_isAndroidRich) {
-      canvas.restore();
-    }
+    paintLand(canvas);
     canvas.restore();
-
-    // Subtle horizontal water-ripple streaks cutting through the mirrored tree & shore on Android
-    if (_isAndroidRich) {
-      final treeCx = x(_treeX);
-      final rippleTint = dim(Color.lerp(_air, pal.sun, 0.25 + 0.35 * warm)!);
-      final treeRipplePaint = Paint()
-        ..strokeCap = StrokeCap.round
-        ..style = PaintingStyle.stroke;
-      for (var i = 0; i < 11; i++) {
-        final f = (i + 0.4) / 11.0;
-        final yy = waterY + 3.0 + f * (h - waterY) * 0.72;
-        final span = (26.0 + 44.0 * (1.0 - f * 0.45)) * u;
-        final drift = math.sin(t * 1.15 + i * 1.45) * 4.5;
-        final pulse = 0.55 + 0.45 * math.sin(t * 1.6 + i * 2.1);
-        final alpha = ((0.06 + 0.11 * daylight + 0.05 * moonlight) * (1.0 - f * 0.55) * pulse).clamp(0.0, 0.22);
-        treeRipplePaint
-          ..strokeWidth = 0.75 + 0.45 * (1.0 - f)
-          ..color = rippleTint.withValues(alpha: alpha);
-        canvas.drawLine(Offset(treeCx - span * 0.5 + drift, yy), Offset(treeCx + span * 0.5 + drift, yy), treeRipplePaint);
-      }
-    }
-    // the water is darker and a little blue
     canvas.drawRect(
       water,
       Paint()
         ..shader = ui.Gradient.linear(Offset(0, waterY), Offset(0, h), [
-          dim(const Color(0xFF0A1A2A)).withValues(alpha: .22 + .1 * (1 - daylight)),
-          dim(const Color(0xFF050B14)).withValues(alpha: .5),
+          waterDeep.withValues(alpha: .25),
+          waterDeep.withValues(alpha: .7),
         ]),
     );
-
-    // The path of light under the sun or the moon, with dynamic reflection undulations and scintillating dashes
-    void lightPath(double atX, Color color, double strength, {required bool isSun}) {
-      if (strength <= .02) return;
-      final c = Offset(atX, waterY);
-
-      // Dynamic breathing of the radial reflection beam
-      final breath = 1.0 + 0.08 * math.sin(t * 1.5 + (isSun ? 0.0 : 1.7));
-      final beamReach = 95.0 * breath;
-      final beamWidth = 42.0 * breath;
-
-      canvas.drawRect(
-        Rect.fromLTRB(atX - beamWidth, waterY, atX + beamWidth, h),
-        Paint()
-          ..shader = ui.Gradient.radial(
-            c,
-            beamReach,
-            [color.withValues(alpha: (.36 + .06 * math.sin(t * 2.0)) * strength), color.withValues(alpha: 0)],
-            const [0, 1],
-            TileMode.clamp,
-            (Matrix4.identity()
-                  ..translateByDouble(c.dx, c.dy, 0, 1)
-                  ..scaleByDouble(.36 * breath, 1, 1, 1)
-                  ..translateByDouble(-c.dx, -c.dy, 0, 1))
-                .storage,
-          ),
-      );
-
-      // Scintillating reflection dashes dancing across surface micro-waves
-      const dashCount = 24;
-      final dashPaint = Paint()
-        ..strokeWidth = 1.1
-        ..strokeCap = StrokeCap.round;
-
-      for (var i = 0; i < dashCount; i++) {
-        final f = (i + .5) / dashCount;
-        final yy = waterY + 3.0 + math.pow(f, 0.95) * (h - waterY) * .86;
-        final spread = 4.0 + 26.0 * f;
-
-        // Deterministic pseudo-random seed per dash index
-        final seed1 = ((math.sin(i * 127.1) * 43758.5453).abs() % 1.0);
-        final seed2 = ((math.sin(i * 311.7) * 43758.5453).abs() % 1.0);
-
-        // Gentle wave oscillation + drifting perturbation
-        final waveX = math.sin(t * 2.2 + i * 1.4) * (1.6 + 3.2 * f) +
-            math.sin(t * 1.1 + i * 0.7) * 1.8;
-        final xx = atX + (seed1 - .5) * 2 * spread * 0.75 + waveX;
-
-        // Length breathes organically
-        final baseLen = 3.5 + 14.0 * f * seed2;
-        final len = baseLen * (0.8 + 0.35 * (0.5 + 0.5 * math.sin(t * 2.7 + i * 2.1)));
-
-        // Scintillating brightness
-        final twinkle = 0.5 + 0.5 * math.sin(t * 3.3 + i * 2.5);
-        final alpha = (strength * (.75 - .45 * f) * (.35 + .65 * twinkle)).clamp(0.0, 1.0);
-
-        dashPaint.strokeWidth = 0.9 + 0.5 * f;
-        dashPaint.color = color.withValues(alpha: alpha);
-        canvas.drawLine(Offset(xx - len / 2, yy), Offset(xx + len / 2, yy), dashPaint);
-
-        // Specular highlight glints on crests
-        if (i % 3 == 0) {
-          final glintTwinkle = (math.sin(t * 4.2 + i * 3.1) - 0.5).clamp(0.0, 0.5) * 2.0;
-          if (glintTwinkle > 0.1) {
-            final glintPaint = Paint()
-              ..strokeWidth = 1.0
-              ..strokeCap = StrokeCap.round
-              ..color = Colors.white.withValues(alpha: (alpha * 1.3 * glintTwinkle).clamp(0.0, 1.0));
-            final glintLen = math.max(2.0, len * 0.45);
-            canvas.drawLine(Offset(xx - glintLen / 2, yy), Offset(xx + glintLen / 2, yy), glintPaint);
-          }
-        }
+    final light = lightPath;
+    if (light != null) {
+      final (lx, color, strength) = light;
+      for (var i = 0; i < 26; i++) {
+        final f = (i + .5) / 26;
+        final wide = (5 + 26 * f) * (.6 + .4 * math.sin(i * 7.3));
+        canvas.drawLine(
+          Offset(lx - wide, waterY + f * (h - waterY) * .8),
+          Offset(lx + wide, waterY + f * (h - waterY) * .8),
+          Paint()
+            ..strokeWidth = .8 + .6 * f
+            ..strokeCap = StrokeCap.round
+            ..color = color.withValues(alpha: strength * (.45 - .3 * f)),
+        );
       }
     }
-
-    final sp = scene.sunProgress;
-    if (sp > -.02 && sp < 1.02) {
-      Color sunReflectColor = dim(Color.lerp(pal.sun, Colors.white, .2)!);
-      if (warm > .2) {
-        sunReflectColor = Color.lerp(sunReflectColor, const Color(0xFFFF9E44), warm * .6)!;
-      }
-      lightPath(sunX * w, sunReflectColor, .8 * daylight, isSun: true);
-    }
-    final moon = scene.moon;
-    if (moon.up && moon.illumination > .05 && daylight < .5) {
-      final mx = moon.x * w;
-      lightPath(mx, dim(const Color(0xFFF2EEDC)), .65 * moon.illumination * (1 - daylight), isSun: false);
-    }
-
-    // Gentle horizontal shimmer lines across the water surface
-    const shimmerCount = 18;
-    final shimmerPaint = Paint()
-      ..strokeWidth = 0.8
-      ..strokeCap = StrokeCap.round;
-
-    for (var k = 0; k < shimmerCount; k++) {
-      final kf = (k + 0.5) / shimmerCount;
-      final yy = waterY + 2.5 + kf * (h - waterY) * 0.92;
-      final baseLen = 22.0 + 60.0 * kf;
-      final speed = 4.0 + 7.0 * kf; // perspective speed gradient
-
-      final seed = ((math.sin(k * 213.3) * 43758.5453).abs() % 1.0);
-      final cycle = ((seed * w + t * speed) % (w + baseLen * 2)) - baseLen;
-
-      // Gentle horizontal sway
-      final waveOffset = math.sin(t * 1.5 + k * 1.8) * 8.0;
-      final xx = cycle + waveOffset;
-
-      // Glimmering brightness: slow undulating pulse
-      final pulse = 0.5 + 0.5 * math.sin(t * 1.7 + k * 1.6);
-      final alpha = ((0.03 + 0.055 * daylight + 0.025 * moonlight) * pulse).clamp(0.0, 0.16);
-
-      if (alpha > 0.005) {
-        shimmerPaint.strokeWidth = 0.7 + 0.4 * kf;
-        shimmerPaint.color = dim(Color.lerp(_air, Colors.white, 0.65)!).withValues(alpha: alpha);
-        canvas.drawLine(Offset(xx, yy), Offset(xx + baseLen, yy), shimmerPaint);
-      }
-    }
-
-    // Slow-drifting surface ripples with subtle wave curves and relief
-    const rippleCount = 14;
-    for (var j = 0; j < rippleCount; j++) {
-      final seedA = ((math.sin(j * 93.1) * 43758.5453).abs() % 1.0);
-      final seedB = ((math.sin(j * 179.3) * 43758.5453).abs() % 1.0);
-      final jf = (j + 0.5) / rippleCount;
-      final yy = waterY + 3.0 + jf * (h - waterY) * 0.78;
-      final rLen = 35.0 + seedA * 70.0;
-      final rSpeed = 6.0 + 10.0 * jf; // slow, serene drift
-      final rx = ((seedB * w + t * rSpeed) % (w + rLen * 2)) - rLen;
-
-      final waveSway = math.sin(t * 1.1 + j * 1.7) * 4.0;
-      final currentX = rx + waveSway;
-
-      // Gentle crest curve using quadratic bezier
-      final crestHeight = 0.7 * (1.0 - jf * 0.25);
-      final path = Path()
-        ..moveTo(currentX, yy)
-        ..quadraticBezierTo(currentX + rLen * 0.5, yy - crestHeight, currentX + rLen, yy);
-
-      final rPulse = 0.6 + 0.4 * math.sin(t * 1.3 + j * 2.1);
-      final crestAlpha = ((0.045 + 0.065 * daylight + 0.025 * moonlight) * rPulse).clamp(0.0, 0.16);
-
-      // Crest highlight
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8
-          ..strokeCap = StrokeCap.round
-          ..color = dim(Color.lerp(_air, Colors.white, 0.7)!).withValues(alpha: crestAlpha),
-      );
-
-      // Subtle shadow trough line immediately underneath for realistic depth
-      final shadowPath = Path()
-        ..moveTo(currentX + 2.0, yy + 0.9)
-        ..quadraticBezierTo(currentX + rLen * 0.5, yy + 0.9 + crestHeight * 0.6, currentX + rLen - 2.0, yy + 0.9);
-      canvas.drawPath(
-        shadowPath,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.7
-          ..strokeCap = StrokeCap.round
-          ..color = dim(const Color(0xFF020712)).withValues(alpha: (0.07 * rPulse).clamp(0.0, 0.12)),
-      );
-    }
-
     canvas.restore();
-
-    // a fine bright line where the water meets the land
-    canvas.drawRect(
-      Rect.fromLTRB(0, waterY - .3, w, waterY + .7),
-      Paint()..color = Colors.white.withValues(alpha: .06 + .09 * daylight),
-    );
   }
 
-  /// The shore in front, with a few pines on each side.
-  void _shore(Canvas canvas) {
+  // ---------- The near shore ----------
+
+  Path _bank(double lift) => Path()
+    ..moveTo(x(-10), y(84 + lift))
+    ..cubicTo(x(60), y(80 + lift), x(120), y(87 + lift), x(200), y(86 + lift))
+    ..cubicTo(x(280), y(85 + lift), x(340), y(79 + lift), x(410), y(83 + lift));
+
+  /// The height of the bank at [X].
+  static double _bankAt(double X) {
+    double curve(double a, double b, double c, double d, double s) {
+      final n = 1 - s;
+      return a * n * n * n + 3 * b * n * n * s + 3 * c * n * s * s + d * s * s * s;
+    }
+
+    final left = X < 200;
+    final x0 = left ? -10.0 : 200.0, x1 = left ? 60.0 : 280.0, x2 = left ? 120.0 : 340.0, x3 = left ? 200.0 : 410.0;
+    var lo = 0.0, hi = 1.0;
+    for (var i = 0; i < 22; i++) {
+      final m = (lo + hi) / 2;
+      curve(x0, x1, x2, x3, m) < X ? lo = m : hi = m;
+    }
+    return left ? curve(84, 80, 87, 86, lo) : curve(86, 85, 79, 83, lo);
+  }
+
+  static const _pines = [
+    (4.0, 27.0, 11),
+    (15.0, 36.0, 12),
+    (27.0, 24.0, 13),
+    (36.0, 15.0, 14),
+    (362.0, 17.0, 15),
+    (372.0, 27.0, 16),
+    (385.0, 38.0, 17),
+    (398.0, 29.0, 18),
+  ];
+
+  /// The shore in front: the dark bank with its grass, and a few pines on each side.
+  void paintShore(Canvas canvas) {
     final color = dim(_layer(Color.lerp(_ink, Colors.black, .35)!, .96));
-    final path = Path()..moveTo(x(-10), y(84));
-    path
-      ..cubicTo(x(60), y(80), x(120), y(87), x(200), y(86))
-      ..cubicTo(x(280), y(85), x(340), y(79), x(410), y(83))
+    final edge = dim(Color.lerp(_layer(Color.lerp(_ink, Colors.black, .10)!, .90), _mist, .05 + .05 * _day)!);
+    final bank = _bank(0)
       ..lineTo(x(410), y(104))
       ..lineTo(x(-10), y(104))
       ..close();
-    // pines: (x, height in units)
-    for (final (X, ht) in const [
-      (6.0, 26.0),
-      (16.0, 34.0),
-      (27.0, 22.0),
-      (36.0, 15.0),
-      (368.0, 18.0),
-      (382.0, 30.0),
-      (395.0, 24.0),
-    ]) {
-      final baseV = X < 200 ? 84 - (X / 60) * 4 : 79 + (X - 340) / 70 * 4;
-      path.addPath(_pine(Offset(x(X), y(baseV + 1)), ht * u * .6, ht * u * .16), Offset.zero);
-    }
-    canvas.drawPath(path, Paint()..color = color);
-    // in winter, snow along the bank
+    // the bank mirrored just under its edge, so it stands in the water and not on it
+    canvas.drawPath(
+      _bank(0)
+        ..lineTo(x(410), y(76))
+        ..lineTo(x(-10), y(76))
+        ..close(),
+      Paint()
+        ..shader = ui.Gradient.linear(Offset(0, y(76)), Offset(0, y(86)), [
+          color.withValues(alpha: 0),
+          color.withValues(alpha: .55),
+        ]),
+    );
+    final shade = Paint()..shader = ui.Gradient.linear(Offset(0, y(80)), Offset(0, y(93)), [edge, color]);
+    canvas.drawPath(bank, shade);
+
     final snow = scene.treeSnow;
+    for (final (X, ht, seed) in _pines) {
+      final base = Offset(x(X), y(_bankAt(X) + 1.2));
+      final height = ht * u * .62;
+      final (body, caps) = _pine(base, height, height * .27, seed);
+      canvas.drawPath(body, Paint()..color = color);
+      if (snow > .02) canvas.drawPath(caps, Paint()..color = _snowOn(.34 * snow));
+    }
+    // in winter, snow lies along the bank, thin at its edge and lost in the dark below
     if (snow > .02) {
-      final bank = Path()
-        ..moveTo(x(-10), y(84))
-        ..cubicTo(x(60), y(80), x(120), y(87), x(200), y(86))
-        ..cubicTo(x(280), y(85), x(340), y(79), x(410), y(83));
+      final drift = Path()..addPath(_bank(.25), Offset.zero);
+      drift
+        ..lineTo(x(410), y(100))
+        ..lineTo(x(-10), y(100))
+        ..close();
       canvas.drawPath(
-        bank,
+        drift,
         Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4 * u * snow
-          ..color = dim(_snow).withValues(alpha: .9),
+          ..shader = ui.Gradient.linear(
+            Offset(0, y(81)),
+            Offset(0, y(95)),
+            [_snowOn((.30 + .55 * _day) * snow), _snowOn((.12 + .40 * _day) * snow), _snowOn(0)],
+            const [0, .42, 1],
+          ),
       );
     }
+    // grass along the edge, in tufts
+    final rnd = math.Random(404);
+    final grass = Path();
+    for (var X = -2.0; X < 402; X += .62) {
+      final tuft = .30 + .70 * math.pow(.5 + .5 * math.sin(X * .16 + 1.3) * math.cos(X * .057), 2);
+      final tall = (1.0 + rnd.nextDouble() * 3.4) * tuft;
+      final v = _bankAt(X) + .7;
+      final lean = (rnd.nextDouble() - .42) * 1.5;
+      final gx = x(X), gy = y(v);
+      grass
+        ..moveTo(gx - .45, gy)
+        ..quadraticBezierTo(gx + lean * u * .3, gy - tall * u * .55, gx + lean * u * .62, gy - tall * u)
+        ..quadraticBezierTo(gx + lean * u * .35 + .5, gy - tall * u * .5, gx + .55, gy)
+        ..close();
+    }
+    canvas.drawPath(grass, Paint()..color = snow > .02 ? Color.lerp(color, edge, .35)! : edge);
   }
+
+  Color _snowOn(double strength) => dim(_snow).withValues(alpha: strength.clamp(0.0, 1.0));
 
   // ---------- The big tree ----------
 
-  /// Where the big tree stands on the left shore, across (0–400).
-  static const double _treeX = 70;
-
-/// Adds an individual botanical leaf shape to [path].
-///
-/// Features a tapered base, curved organic blade margins, and a sharp pointed apex.
-/// Supports drawing only the left or right facet of the blade for 3D creased lighting.
-void _addLeaf(
-  Path path,
-  Offset center,
-  double len,
-  double wid,
-  double angle, {
-  bool leftFacetOnly = false,
-  bool rightFacetOnly = false,
-}) {
-  final cosA = math.cos(angle);
-  final sinA = math.sin(angle);
-  final ux = cosA, uy = sinA;
-  final nx = -sinA, ny = cosA;
-
-  final bx = center.dx - ux * (len * 0.5);
-  final by = center.dy - uy * (len * 0.5);
-  final tx = center.dx + ux * (len * 0.5);
-  final ty = center.dy + uy * (len * 0.5);
-
-  final c1x = center.dx - ux * (len * 0.12) + nx * (wid * 0.55);
-  final c1y = center.dy - uy * (len * 0.12) + ny * (wid * 0.55);
-  final c2x = center.dx + ux * (len * 0.22) + nx * (wid * 0.48);
-  final c2y = center.dy + uy * (len * 0.22) + ny * (wid * 0.48);
-
-  final c3x = center.dx + ux * (len * 0.22) - nx * (wid * 0.48);
-  final c3y = center.dy + uy * (len * 0.22) - ny * (wid * 0.48);
-  final c4x = center.dx - ux * (len * 0.12) - nx * (wid * 0.55);
-  final c4y = center.dy - uy * (len * 0.12) - ny * (wid * 0.55);
-
-  if (leftFacetOnly) {
-    path
-      ..moveTo(bx, by)
-      ..cubicTo(c1x, c1y, c2x, c2y, tx, ty)
-      ..lineTo(bx, by)
-      ..close();
-  } else if (rightFacetOnly) {
-    path
-      ..moveTo(bx, by)
-      ..lineTo(tx, ty)
-      ..cubicTo(c3x, c3y, c4x, c4y, bx, by)
-      ..close();
-  } else {
-    path
-      ..moveTo(bx, by)
-      ..cubicTo(c1x, c1y, c2x, c2y, tx, ty)
-      ..cubicTo(c3x, c3y, c4x, c4y, bx, by)
-      ..close();
-  }
-}
-
-/// Adds a fine central midrib vein line for the leaf.
-void _addLeafMidrib(Path path, Offset center, double len, double angle) {
-  final cosA = math.cos(angle);
-  final sinA = math.sin(angle);
-  final bx = center.dx - cosA * (len * 0.46);
-  final by = center.dy - sinA * (len * 0.46);
-  final tx = center.dx + cosA * (len * 0.42);
-  final ty = center.dy + sinA * (len * 0.42);
-  path
-    ..moveTo(bx, by)
-    ..lineTo(tx, ty);
-}
-
-  /// The big tree on the left shore, its foot in the shore: a dark shape against the sky at night (a little lit by
-  /// a bright moon), in the leaves of the season by day — bare in winter, budding in March, fresh green in April,
-  /// deep green in summer, gold and orange in October, thinning in November — lit on the side of the sun, warm
-  /// when the sun is low. Painted with the rest of the land, only when the light changes.
-  void _tree(Canvas canvas) {
-    if (_isAndroidRich) {
-      _paintAndroidTree(canvas);
-      return;
-    }
-    final tree = _bigTree;
-    final shore = _layer(Color.lerp(_ink, Colors.black, .35)!, .96);
-    // where the light comes from: the sun by day, the moon at night, across (-1 left … 1 right of the tree)
-    final treeAt = _treeX / 400;
-    final lightAt = _day > .3 ? sunX : (scene.moon.up ? scene.moon.x : treeAt);
-    final side = ((lightAt - treeAt) * 4).clamp(-1.0, 1.0);
-    final glow = _day > .3
-        ? Color.lerp(const Color(0xFFFFF3DC), const Color(0xFFFFB067), warm)!
-        : const Color(0xFFB9C7E8);
-    final lit = (_day * (.55 + .2 * warm) + .35 * moonlight).clamp(0.0, 1.0);
-
-    // On Android APK: ultra-detailed static tree (zero continuous wind sway for low battery)
-    // that still springs to life with tap rustle; other platforms keep gentle breeze sway.
-    final rustle = TreeInteraction.shared.rustleAt(t);
-    final wind = _isAndroidRich
-        ? rustle
-        : (math.sin(t * 1.05) * 0.7 + math.sin(t * 1.85 + 0.8) * 0.3) * (0.85 + 0.15 * math.sin(t * 0.35)) + rustle;
-    Offset limbSway(Offset pt, int depth) => wind.abs() < 0.0005
-        ? pt
-        : pt + Offset(wind * math.pow(depth / 5.0, 1.7) * 2.8, -wind.abs() * 0.3 * (depth / 5.0));
-    Offset leafSway(Offset pt, Offset rel, int layer) {
-      if (_isAndroidRich && rustle.abs() < 0.0005) return pt;
-      final k = layer == 2 ? 1.0 : (layer == 1 ? 0.6 : 0.25);
-      final phase = (pt.dx * 0.19 + pt.dy * 0.27);
-      final micro = _isAndroidRich ? 0.0 : 1.0;
-      return pt + Offset(
-        wind * 2.5 * k + math.sin(t * 2.1 + phase) * 0.9 * k * micro,
-        -wind.abs() * 0.4 * k + math.cos(t * 1.7 + phase) * 0.4 * k * micro,
-      );
-    }
-
-    canvas.save();
-    canvas.translate(x(_treeX), y(83.6));
-    canvas.scale(u * .8);
-
-    // the ground under it: the fallen leaves of autumn (individual tapered leaves)
-    final fallen = scene.treeFallen;
-    if (fallen > .02) {
-      final leaf = Color(scene.treeLeaf);
-      final looks = [
-        Color.lerp(shore, leaf, .25 + .6 * _day)!,
-        Color.lerp(shore, const Color(0xFFB5552C), .25 + .55 * _day)!,
-        Color.lerp(shore, const Color(0xFFD9A030), .25 + .55 * _day)!,
-      ];
-      final heaps = [Path(), Path(), Path()];
-      for (final (p, lLen, lWid, lAngle, order, tone) in tree.fallen) {
-        if (order < fallen) {
-          _addLeaf(heaps[tone], p, lLen, lWid, lAngle);
-        }
-      }
-      for (var i = 0; i < 3; i++) {
-        canvas.drawPath(heaps[i], Paint()..color = dim(looks[i]));
-      }
-    }
-
-    final leaves = scene.treeLeaves;
-    final leaf = Color(scene.treeLeaf);
-    final grow = .75 + .25 * leaves;
-
-    // --- Layer 0: Deep interior shadow canopy (behind branches, small detailed leaves) ---
-    if (leaves > 0) {
-      final deepCanopy = Path();
-      for (final (c, len, wid, angle, order, _, rel, layer) in tree.leaves) {
-        if (layer == 0 && order < leaves * 1.02) {
-          final p = leafSway(c, rel, layer);
-          _addLeaf(deepCanopy, p, len * grow, wid * grow, angle);
-        }
-      }
-      canvas.drawPath(deepCanopy, Paint()..color = dim(Color.lerp(shore, leaf, .35 * _day)!));
-    }
-
-    // --- Detailed, tapering branches ---
-    final bark = dim(Color.lerp(shore, const Color(0xFF524032), .45 * _day)!);
-    final wood = Path();
-
-    // Natural root flares spreading smoothly into the shore bank
-    wood
-      ..moveTo(-12, 3)
-      ..cubicTo(-6, 2, -4, -4, -3.8, -12)
-      ..lineTo(3.8, -12)
-      ..cubicTo(4, -4, 6, 2, 12, 3)
-      ..close();
-
-    for (final (rawA, rawB, rawC, wa, wb, depth) in tree.limbs) {
-      final a = limbSway(rawA, math.max(0, depth - 1));
-      final b = limbSway(rawB, depth);
-      final c = limbSway(rawC, depth);
-
-      final d1 = b - a;
-      final dist1 = d1.distance > 0.001 ? d1.distance : 1.0;
-      final n1 = Offset(-d1.dy, d1.dx) / dist1;
-
-      final d2 = b - c;
-      final dist2 = d2.distance > 0.001 ? d2.distance : 1.0;
-      final n2 = Offset(-d2.dy, d2.dx) / dist2;
-
-      final wMid = (wa + wb) * 0.52;
-
-      // Smooth tapering branch contour with curved bezier edges
-      wood
-        ..moveTo(a.dx - n1.dx * (wa / 2), a.dy - n1.dy * (wa / 2))
-        ..quadraticBezierTo(c.dx - n1.dx * (wMid / 2), c.dy - n1.dy * (wMid / 2), b.dx - n2.dx * (wb / 2), b.dy - n2.dy * (wb / 2))
-        ..quadraticBezierTo(b.dx + d2.dx / dist2 * (wb * 0.7), b.dy + d2.dy / dist2 * (wb * 0.7), b.dx + n2.dx * (wb / 2), b.dy + n2.dy * (wb / 2))
-        ..quadraticBezierTo(c.dx + n1.dx * (wMid / 2), c.dy + n1.dy * (wMid / 2), a.dx + n1.dx * (wa / 2), a.dy + n1.dy * (wa / 2))
-        ..close();
-    }
-
-    // Branch shading: darker down trunk, into shore
-    canvas.drawPath(
-      wood,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment(side * 0.5, -1),
-          end: Alignment(-side * 0.5, 1),
-          colors: [
-            Color.lerp(bark, glow, .16 * lit)!,
-            bark,
-            dim(shore),
-          ],
-          stops: const [0, .68, 1],
-        ).createShader(const Rect.fromLTRB(-65, -135, 65, 5)),
-    );
-
-    // Android APK: rich fissured bark texture, sunlit/moonlit bark rim, sky bounce & grounded root shadow
-    if (_isAndroidRich) {
-      // Soft ambient occlusion where root flares grip the shore
-      canvas.drawOval(
-        const Rect.fromLTRB(-15.5, 0.2, 15.5, 5.2),
-        Paint()..color = Colors.black.withValues(alpha: 0.24 + 0.16 * _day),
-      );
-
-      final fissures = Path();
-      final barkSunRim = Path();
-      final barkCoolRim = Path();
-      final rimSide = side >= 0 ? 1.0 : -1.0;
-
-      for (final (rawA, rawB, rawC, wa, wb, depth) in tree.limbs) {
-        if (depth > 2) continue;
-        final a = limbSway(rawA, math.max(0, depth - 1));
-        final b = limbSway(rawB, depth);
-        final c = limbSway(rawC, depth);
-        final d1 = b - a;
-        final dist1 = d1.distance > 0.001 ? d1.distance : 1.0;
-        final n1 = Offset(-d1.dy, d1.dx) / dist1;
-        final wMid = (wa + wb) * 0.5;
-
-        // Longitudinal bark fissures carved along the trunk & primary boughs
-        final grooves = depth == 0 ? 3 : (depth == 1 ? 2 : 1);
-        for (var g = 0; g < grooves; g++) {
-          final frac = grooves == 1 ? 0.0 : ((g / (grooves - 1)) - 0.5) * 0.62;
-          final ga = a + n1 * (wa * frac * 0.48);
-          final gc = c + n1 * (wMid * frac * 0.42);
-          final gb = b + n1 * (wb * frac * 0.36);
-          fissures
-            ..moveTo(ga.dx, ga.dy)
-            ..quadraticBezierTo(gc.dx, gc.dy, gb.dx, gb.dy);
-        }
-
-        // Sun/moonlit rim edge on the illuminated side of trunk & main limbs
-        final rimDir = (n1.dx * rimSide >= 0) ? n1 : -n1;
-        barkSunRim
-          ..moveTo(a.dx + rimDir.dx * (wa * 0.42), a.dy + rimDir.dy * (wa * 0.42))
-          ..quadraticBezierTo(
-            c.dx + rimDir.dx * (wMid * 0.42),
-            c.dy + rimDir.dy * (wMid * 0.42),
-            b.dx + rimDir.dx * (wb * 0.42),
-            b.dy + rimDir.dy * (wb * 0.42),
-          );
-
-        // Cool atmospheric sky rim on the opposite shaded edge for cylindrical 3D depth
-        barkCoolRim
-          ..moveTo(a.dx - rimDir.dx * (wa * 0.44), a.dy - rimDir.dy * (wa * 0.44))
-          ..quadraticBezierTo(
-            c.dx - rimDir.dx * (wMid * 0.44),
-            c.dy - rimDir.dy * (wMid * 0.44),
-            b.dx - rimDir.dx * (wb * 0.44),
-            b.dy - rimDir.dy * (wb * 0.44),
-          );
-      }
-
-      // Draw deep bark crevices
-      canvas.drawPath(
-        fissures,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.75
-          ..strokeCap = StrokeCap.round
-          ..color = dim(const Color(0xFF1A120C)).withValues(alpha: 0.34 + 0.24 * _day),
-      );
-
-      // Draw warm sunlit / silver moonlit bark highlight ridge
-      if (lit > 0.04) {
-        final barkHighlight = _day > 0.3
-            ? Color.lerp(const Color(0xFFD6B48C), const Color(0xFFFFB86B), warm * 0.75)!
-            : const Color(0xFFBFD2F2);
-        canvas.drawPath(
-          barkSunRim,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.95
-            ..strokeCap = StrokeCap.round
-            ..color = dim(barkHighlight).withValues(alpha: (0.18 + 0.36 * lit).clamp(0.0, 0.58)),
-        );
-      }
-
-      // Draw subtle cool sky ambient rim on opposite bark edge
-      canvas.drawPath(
-        barkCoolRim,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.65
-          ..strokeCap = StrokeCap.round
-          ..color = dim(Color.lerp(_air, Colors.white, 0.3)!).withValues(alpha: 0.14 + 0.12 * _day + 0.08 * moonlight),
-      );
-
-      // Subtle dappled canopy shadow cast onto the upper trunk fork
-      if (leaves > 0.15) {
-        canvas.drawOval(
-          const Rect.fromLTRB(-11, -68, 12, -32),
-          Paint()..color = dim(shore).withValues(alpha: 0.22 * leaves * _day),
-        );
-      }
-    }
-
-    // Snow on branches in winter
-    final snow = scene.treeSnow;
-    if (snow > .02) {
-      final caps = Path();
-      for (var (rawA, rawB, _, wa, wb, depth) in tree.limbs) {
-        final a = limbSway(rawA, math.max(0, depth - 1));
-        final b = limbSway(rawB, depth);
-        final d = b - a;
-        final level = d.dx.abs() / (d.distance > 0.001 ? d.distance : 1.0);
-        if (level < .2) continue;
-        final ta = wa * (.5 + .5 * level) * snow, tb = wb * (.5 + .5 * level) * snow;
-        final ua = Offset(0, -wa * .42), ub = Offset(0, -wb * .42);
-        caps.addPolygon([a + ua, b + ub, b + ub - Offset(0, tb), a + ua - Offset(0, ta)], true);
-      }
-      canvas.drawPath(caps, Paint()..color = dim(_snow));
-    }
-
-    // --- Layers 1 & 2: Mid-canopy and Foreground leaf clusters with dynamic rim lighting ---
-    if (leaves > 0) {
-      final body = Color.lerp(shore, leaf, .62 * _day)!;
-      final midCrown = Path();
-      var box = Rect.fromCenter(center: tree.leaves.first.$1, width: 24, height: 24);
-
-      // Layer 1: Mid-canopy body (individual detailed leaves)
-      for (final (c, len, wid, angle, order, _, rel, layer) in tree.leaves) {
-        if (layer == 1 && order < leaves * 1.02) {
-          final p = leafSway(c, rel, layer);
-          final lLen = len * grow;
-          final lWid = wid * grow;
-          _addLeaf(midCrown, p, lLen, lWid, angle);
-          box = box.expandToInclude(Rect.fromCenter(center: p, width: lLen * 2, height: lLen * 2));
-        }
-      }
-      if (!midCrown.getBounds().isEmpty) {
-        canvas.drawPath(
-          midCrown,
-          Paint()
-            ..shader = LinearGradient(
-              begin: Alignment(side, -1),
-              end: Alignment(-side, 1),
-              colors: [dim(body), dim(Color.lerp(body, shore, .55)!)],
-            ).createShader(box),
-        );
-      }
-
-      // Layer 2: Foreground clusters with tonal variation, faceted leaves, midrib veins, and rim lighting
-      final bright = Color.lerp(Color.lerp(shore, leaf, .9 * _day + .1)!, glow, .28 + .2 * warm)!;
-      final tones = [
-        Color.lerp(bright, const Color(0xFFF0D060), .16)!,
-        bright,
-        Color.lerp(bright, const Color(0xFFB84A2A), .14)!,
-      ];
-      final litLeftFacets = List.generate(3, (_) => Path());
-      final litRightFacets = List.generate(3, (_) => Path());
-      final shadeLeaves = Path();
-      final midribs = Path();
-      final rimPath = Path();
-
-      // Dynamic rim lighting color calculation reflecting sun/moon and season
-      final Color rimColor;
-      if (_day > .3) {
-        if (warm > .25) {
-          final warmSunset = Color.lerp(const Color(0xFFFF8C42), leaf, 0.25)!;
-          rimColor = Color.lerp(const Color(0xFFFFD166), warmSunset, warm * .75)!;
-        } else {
-          final seasonalGlint = Color.lerp(leaf, Colors.white, 0.45)!;
-          rimColor = Color.lerp(const Color(0xFFFFFDE7), seasonalGlint, .4)!;
-        }
-      } else {
-        rimColor = Color.lerp(const Color(0xFFD6E2F8), Colors.white, 0.2 * moonlight)!;
-      }
-      final sunProgress = scene.sunProgress.clamp(0.0, 1.0);
-      final elevation = _day > .3
-          ? math.sin(sunProgress * math.pi)
-          : (scene.moon.up ? math.sin(scene.moon.progress.clamp(0.0, 1.0) * math.pi) : 0.4);
-      final rimStrength = (_day * (.55 + .4 * warm) + .4 * moonlight).clamp(0.0, 1.0);
-
-      for (final (c, len, wid, angle, order, tone, rel, layer) in tree.leaves) {
-        if (layer == 2 && order < leaves * 1.02) {
-          final p = leafSway(c, rel, layer);
-          final lLen = len * grow;
-          final lWid = wid * grow;
-          final flutter = math.sin(t * 3.2 + p.dx * 0.45) * 0.12 * (wind > 0.01 ? 1.0 : 0.2);
-          final lAngle = angle + flutter;
-
-          final facing = rel.dx * side * .75 - rel.dy * .65;
-
-          if (facing < -.22) {
-            _addLeaf(shadeLeaves, p, lLen, lWid, lAngle);
-          } else {
-            final tIndex = (tone < -.35 ? 0 : (tone > .35 ? 2 : 1));
-            // Faceted leaf: sun-facing half is brighter, opposite half has body tone
-            _addLeaf(litLeftFacets[tIndex], p, lLen, lWid, lAngle, leftFacetOnly: true);
-            _addLeaf(litRightFacets[tIndex], p, lLen, lWid, lAngle, rightFacetOnly: true);
-            _addLeafMidrib(midribs, p, lLen, lAngle);
-          }
-
-          // Rim lighting highlight along outer edges facing sun/moon
-          final rimFacing = (rel.dx * side * 0.8 + (1.0 - elevation) * 0.3 - rel.dy * 0.4).clamp(-1.0, 1.0);
-          if (rimFacing > 0.08) {
-            final rimOffset = Offset(side * 0.35, -0.4 * elevation - 0.2) * (lLen * 0.25);
-            _addLeaf(rimPath, p + rimOffset, lLen * 0.88, lWid * 0.7, lAngle);
-          }
-        }
-      }
-
-      // Draw shaded leaves
-      canvas.drawPath(shadeLeaves, Paint()..color = dim(shore).withValues(alpha: .32 * _day));
-
-      // Draw lit leaves with faceted 3D depth
-      if (lit > .02) {
-        for (var i = 0; i < 3; i++) {
-          final tone = tones[i];
-          final sunlitHalf = dim(tone).withValues(alpha: lit * 0.88);
-          final shadeHalf = dim(Color.lerp(tone, shore, 0.25)!).withValues(alpha: lit * 0.72);
-          canvas.drawPath(litLeftFacets[i], Paint()..color = sunlitHalf);
-          canvas.drawPath(litRightFacets[i], Paint()..color = shadeHalf);
-        }
-        // Draw fine leaf midrib veins
-        canvas.drawPath(
-          midribs,
-          Paint()
-            ..color = dim(Color.lerp(shore, const Color(0xFF1E3516), 0.5)!).withValues(alpha: lit * 0.45)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.35
-            ..strokeCap = StrokeCap.round,
-        );
-      }
-
-      // Draw rim lighting
-      if (rimStrength > 0.05) {
-        canvas.drawPath(
-          rimPath,
-          Paint()
-            ..color = dim(rimColor).withValues(alpha: (rimStrength * 0.72).clamp(0.0, 0.95)),
-        );
-      }
-
-      // Android APK: dynamic golden-hour backlit subsurface translucency, lake bounce light & moonlit glints
-      if (_isAndroidRich) {
-        // 1. Warm backlit subsurface scattering through outer sun-facing foliage at dawn/golden-hour/dusk
-        if (_day > 0.2 && warm > 0.12) {
-          final subsurface = Path();
-          for (final (c, len, wid, angle, order, _, rel, layer) in tree.leaves) {
-            if (layer == 2 && order < leaves * 1.02) {
-              final edgeDist = rel.distance;
-              final sunSide = rel.dx * side;
-              if (edgeDist > 0.58 && sunSide > 0.05) {
-                final p = leafSway(c, rel, layer);
-                _addLeaf(subsurface, p, len * grow * 1.08, wid * grow * 1.05, angle);
-              }
-            }
-          }
-          final sssColor = Color.lerp(const Color(0xFFFFCA6B), const Color(0xFFFF883B), warm * 0.65)!;
-          canvas.drawPath(
-            subsurface,
-            Paint()..color = dim(sssColor).withValues(alpha: (warm * 0.34 * _day).clamp(0.0, 0.38)),
-          );
-        }
-
-        // 2. Subtle lake-to-canopy water bounce light illuminating the underside of lower leaves
-        final bounceStrength = (0.14 * _day + 0.12 * warm + 0.10 * moonlight).clamp(0.0, 0.28);
-        if (bounceStrength > 0.03) {
-          final underBounce = Path();
-          for (final (c, len, wid, angle, order, _, rel, layer) in tree.leaves) {
-            if (layer >= 1 && order < leaves * 1.02 && rel.dy > 0.22) {
-              final p = leafSway(c, rel, layer);
-              _addLeaf(underBounce, p + const Offset(0, 0.55), len * grow * 0.82, wid * grow * 0.62, angle);
-            }
-          }
-          final waterLight = Color.lerp(_air, pal.sun, 0.32 + 0.35 * warm)!;
-          canvas.drawPath(
-            underBounce,
-            Paint()..color = dim(waterLight).withValues(alpha: bounceStrength),
-          );
-        }
-
-        // 3. Delicate moonlit silver dewdrop glints on select outer leaves at night
-        if (_day < 0.35 && moonlight > 0.08) {
-          final glintPaint = Paint()..style = PaintingStyle.fill;
-          var idx = 0;
-          for (final (c, _, _, _, order, _, rel, layer) in tree.leaves) {
-            idx++;
-            if (layer == 2 && idx % 17 == 0 && order < leaves && rel.dy < 0.15) {
-              final p = leafSway(c, rel, layer);
-              final twinkle = 0.45 + 0.55 * math.sin(t * 1.8 + idx * 1.7);
-              glintPaint.color = const Color(0xFFE6F0FF).withValues(alpha: (0.42 * moonlight * twinkle).clamp(0.0, 0.55));
-              canvas.drawCircle(p, 0.75, glintPaint);
-            }
-          }
-        }
-      }
-    }
-
-    // Spring: Blossoms swaying gently on twigs
-    final blossom = scene.treeBlossom;
-    if (blossom > .02) {
-      final seen = (.25 + .7 * _day + .25 * moonlight).clamp(0.0, 1.0);
-      final white = dim(Color.lerp(shore, const Color(0xFFFFF7FA), seen)!);
-      final pink = dim(Color.lerp(shore, const Color(0xFFF4A9C4), seen)!);
-      final w = Path(), p = Path();
-      for (final (c, r, order, rose, depth) in tree.blossoms) {
-        if (order < blossom) {
-          final pt = limbSway(c, depth);
-          (rose ? p : w).addOval(Rect.fromCircle(center: pt, radius: r));
-        }
-      }
-      canvas.drawPath(p, Paint()..color = pink);
-      canvas.drawPath(w, Paint()..color = white);
-    }
-
-    // Summer: Ripe fruit
-    final fruit = scene.treeFruit;
-    if (fruit > .02 && leaves > .5) {
-      final red = dim(Color.lerp(shore, const Color(0xFFC9302C), .2 + .7 * _day)!);
-      final shine = dim(Color.lerp(shore, const Color(0xFFFF9A84), .15 + .6 * _day)!);
-      final f = Path(), s = Path();
-      for (final (c, r, order) in tree.fruits) {
-        if (order < fruit) {
-          final pt = c + Offset(wind * 1.5, 0);
-          f.addOval(Rect.fromCircle(center: pt, radius: r));
-          s.addOval(Rect.fromCircle(center: pt + Offset(-r * .3, -r * .35), radius: r * .35));
-        }
-      }
-      canvas.drawPath(f, Paint()..color = red);
-      canvas.drawPath(s, Paint()..color = shine);
-    }
-
-    canvas.restore();
+  /// Where the big tree's foot is, and how big one of its units is on the screen.
+  static (Offset, double) treeFor(Size size) {
+    final unit = heightFor(size) / 100;
+    return (Offset(76 / 400 * size.width, size.height - heightFor(size) + 84.4 * unit), unit * .86);
   }
 
-  /// Android APK sculptural lakeside tree: C2-smooth continuous cubic-spline trunk & branches
-  /// (100% seamless unified fill silhouette — zero internal joint lines!), airy zero-blur editorial
-  /// canopy in 4 poised olive-style pads with crisp sky windows, plus delicate lakeside stones & reeds.
-  void _paintAndroidTree(Canvas canvas) {
-    final tree = _androidSculptedTree;
+  /// The colours of the leaves now, for the ones that fall when the tree is touched.
+  TreeLeafPalette get leafPalette {
+    final k = look;
+    return TreeLeafPalette(shade: k.shade, mid: k.mid, lit: k.light, crest: k.crest, snow: dim(_snow));
+  }
+
+  /// How the tree looks in this light and season: a dark shape against the sky at night, a little lit by a bright
+  /// moon; in the leaves of the season by day, lit on the side of the sun, warm when the sun is low.
+  late final TreeLook look = () {
     final shore = _layer(Color.lerp(_ink, Colors.black, .35)!, .96);
-    final treeAt = _treeX / 400;
-    final lightAt = _day > .3 ? sunX : (scene.moon.up ? scene.moon.x : treeAt + 0.18);
-    final side = ((lightAt - treeAt) * 4).clamp(-1.0, 1.0);
+    const at = 76 / 400;
+    final lightAt = _day > .3 ? sunX : (scene.moon.up ? scene.moon.x : at + .18);
+    final side = ((lightAt - at) * 4).clamp(-1.0, 1.0);
     final glow = _day > .3
         ? Color.lerp(const Color(0xFFFFF4DE), const Color(0xFFFFAB5E), warm)!
         : const Color(0xFFAEC2E8);
-    final lit = (_day * (.58 + .24 * warm) + .30 * moonlight).clamp(0.0, 1.0);
-
-    // Static for zero battery overhead; springs smoothly with localized spatial falloff when tapped
-    Offset swayAt(Offset pt, int depth) {
-      final r = TreeInteraction.shared.rustleAtPoint(t, pt);
-      if (r.abs() < 0.0005) return pt;
-      return pt + Offset(r * math.pow(depth / 5.0, 1.5) * 2.5, -r.abs() * 0.22 * (depth / 5.0));
-    }
-    final reedSway = TreeInteraction.shared.reedSwayAt(t);
-
-    canvas.save();
-    canvas.translate(x(_treeX + 6.0), y(84.4));
-    canvas.scale(u * .86);
-
-    // Gentle seasonal curve: poised airy thinning in autumn, delicate filigree twigs in winter
-    final rawLeaves = scene.treeLeaves;
-    final effLeaves = rawLeaves <= 0.03
-        ? 0.0
-        : (0.48 + 0.52 * math.pow(rawLeaves, 0.72)).clamp(0.0, 1.0);
     final leaf = Color(scene.treeLeaf);
-    final grow = .85 + .15 * effLeaves;
-
-    // 1. Fallen autumn leaves & delicate shoreline reeds behind roots
-    final fallen = scene.treeFallen;
-    if (fallen > .02) {
-      final looks = [
-        Color.lerp(shore, leaf, .20 + .50 * _day)!,
-        Color.lerp(shore, const Color(0xFFB5552C), .20 + .46 * _day)!,
-        Color.lerp(shore, const Color(0xFFD9A030), .20 + .46 * _day)!,
-      ];
-      final heaps = [Path(), Path(), Path()];
-      for (final (p, lLen, lWid, lAngle, order, tone) in tree.fallen) {
-        if (order < fallen) _addLeaf(heaps[tone], p, lLen, lWid, lAngle);
-      }
-      for (var i = 0; i < 3; i++) {
-        canvas.drawPath(heaps[i], Paint()..color = dim(looks[i]));
-      }
-    }
-
-    final reedBaseColor = Color.lerp(
-      shore,
-      Color.lerp(const Color(0xFF486442), leaf, 0.40)!,
-      0.14 + 0.44 * _day + 0.06 * moonlight,
+    final sky = Color.lerp(_air, const Color(0xFF6F8CC4), .45)!;
+    // by day the leaves' own colour; at night only what the sky lends them
+    final base = Color.lerp(shore, leaf, (.12 + .84 * _day).clamp(0.0, 1.0))!;
+    final shade = Color.lerp(
+      Color.lerp(shore, Colors.black, .15)!,
+      Color.lerp(base, const Color(0xFF14241F), .62)!,
+      _day,
     )!;
-    final reedLitColor = Color.lerp(reedBaseColor, glow, 0.18 * lit)!;
-    final reedsBack = Path();
-    final reedsFront = Path();
-    final plumes = Path();
-    for (final (bx, hgt, lean, wid, hasPlume, front) in tree.reeds) {
-      final sway = reedSway * 1.45;
-      final tip = Offset(bx + lean + sway, 2.2 - hgt);
-      final ctrl = Offset(bx + (lean + sway) * 0.42, 2.2 - hgt * 0.55);
-      final target = front ? reedsFront : reedsBack;
-      target
-        ..moveTo(bx - wid * 0.5, 2.6)
-        ..quadraticBezierTo(ctrl.dx - wid * 0.25, ctrl.dy, tip.dx, tip.dy)
-        ..quadraticBezierTo(ctrl.dx + wid * 0.25, ctrl.dy, bx + wid * 0.5, 2.6)
-        ..close();
-      if (hasPlume) {
-        final dir = tip - ctrl;
-        final dLen = dir.distance > 0.01 ? dir.distance : 1.0;
-        final uDir = dir / dLen;
-        final nDir = Offset(-uDir.dy, uDir.dx);
-        final pMid = tip - uDir * 1.9;
-        plumes
-          ..moveTo(tip.dx - uDir.dx * 3.8, tip.dy - uDir.dy * 3.8)
-          ..quadraticBezierTo(pMid.dx + nDir.dx * 0.95, pMid.dy + nDir.dy * 0.95, tip.dx - uDir.dx * 0.4, tip.dy - uDir.dy * 0.4)
-          ..quadraticBezierTo(pMid.dx - nDir.dx * 0.95, pMid.dy - nDir.dy * 0.95, tip.dx - uDir.dx * 3.8, tip.dy - uDir.dy * 3.8)
-          ..close();
-      }
-    }
-    canvas.drawPath(reedsBack, Paint()..color = dim(Color.lerp(reedBaseColor, shore, 0.38)!));
-
-    // 2. Back Layer Crisp Shaded Foliage (behind branches, ZERO blur)
-    const crownBox = Rect.fromLTRB(-64, -142, 76, 4);
-    final Color shadeCol;
-    final Color midCol;
-    final Color litCol;
-    final Color crestCol;
-    if (_day > 0.25) {
-      final base = Color.lerp(shore, leaf, (0.28 + 0.66 * _day).clamp(0.0, 1.0))!;
-      shadeCol = Color.lerp(base, shore, 0.52)!;
-      midCol = base;
-      litCol = Color.lerp(base, glow, 0.22 + 0.24 * warm)!;
-      crestCol = warm > 0.2
-          ? Color.lerp(const Color(0xFFFFD878), const Color(0xFFFF964C), warm * 0.68)!
-          : Color.lerp(litCol, const Color(0xFFFFFBE8), 0.36)!;
-    } else {
-      final nightTint = Color.lerp(_air, const Color(0xFF7B96C4), 0.50)!;
-      final baseNight = Color.lerp(shore, leaf, 0.08)!;
-      shadeCol = shore;
-      midCol = Color.lerp(baseNight, nightTint, (0.06 + 0.14 * moonlight).clamp(0.0, 0.22))!;
-      litCol = Color.lerp(midCol, const Color(0xFF93ADD8), (0.08 + 0.18 * moonlight).clamp(0.0, 0.26))!;
-      crestCol = Color.lerp(litCol, const Color(0xFFC4D7F5), (0.14 * moonlight).clamp(0.0, 0.18))!;
-    }
-    _leafPalette = TreeLeafPalette(
-      shade: dim(shadeCol),
-      mid: dim(midCol),
-      lit: dim(litCol),
-      crest: dim(crestCol),
-      snow: dim(_snow),
+    final mid = Color.lerp(Color.lerp(shore, sky, .13 + .10 * moonlight)!, Color.lerp(base, shade, .22)!, _day)!;
+    final light = Color.lerp(
+      Color.lerp(shore, sky, .27 + .22 * moonlight)!,
+      Color.lerp(Color.lerp(base, leaf, .5)!, const Color(0xFFFFE27A), .16 + .10 * warm)!,
+      _day,
+    )!;
+    final crest = Color.lerp(
+      Color.lerp(shore, sky, .40 + .30 * moonlight)!,
+      Color.lerp(Color.lerp(leaf, const Color(0xFFFFEE9A), .34)!, glow, .10 + .34 * warm)!,
+      _day,
+    )!;
+    final bark = Color.lerp(
+      Color.lerp(shore, sky, .05)!,
+      Color.lerp(const Color(0xFF4A3B30), shore, .30)!,
+      (_day * .95).clamp(0.0, 1.0),
+    )!;
+    final reed = Color.lerp(shore, Color.lerp(const Color(0xFF5B6E42), leaf, .35)!, .10 + .52 * _day)!;
+    final seen = (.24 + .70 * _day + .22 * moonlight).clamp(0.0, 1.0);
+    final snowSeen = (.60 + .36 * _day + .26 * moonlight).clamp(0.0, .97);
+    final stone = Color.lerp(shore, const Color(0xFF59606A), .14 + .46 * _day)!;
+    return TreeLook(
+      leaves: scene.treeLeaves,
+      blossom: scene.treeBlossom,
+      fallen: scene.treeFallen,
+      snow: scene.treeSnow,
+      side: side,
+      lit: (_day * (.72 + .24 * warm) + (.55 + .45 * moonlight) * (1 - _day)).clamp(0.0, 1.0),
+      day: _day,
+      bark: dim(bark),
+      barkLit: dim(
+        _day > .3 ? Color.lerp(const Color(0xFFCDAE88), const Color(0xFFFFB46A), warm * .8)! : const Color(0xFF8FA8D8),
+      ),
+      ground: dim(shore),
+      shade: dim(shade),
+      mid: dim(mid),
+      light: dim(light),
+      crest: dim(crest),
+      snowColor: dim(Color.lerp(shore, Color.lerp(const Color(0xFFBFD0F0), const Color(0xFFF7FAFF), _day)!, snowSeen)!),
+      reed: dim(Color.lerp(reed, shore, .4)!),
+      reedLit: dim(Color.lerp(reed, glow, .16 * _day)!),
+      plume: dim(Color.lerp(shore, const Color(0xFFCBB292), .16 + .58 * _day + .10 * moonlight)!),
+      stone: dim(stone),
+      stoneLit: dim(Color.lerp(stone, glow, .16 + .26 * _day)!),
+      blossomWhite: dim(Color.lerp(shore, const Color(0xFFFFF8FB), seen)!),
+      blossomPink: dim(Color.lerp(shore, const Color(0xFFF4B3CB), seen)!),
+      fallenColors: [
+        for (final c in [leaf, const Color(0xFFB5552C), const Color(0xFFD9A030)])
+          dim(Color.lerp(shore, c, .14 + .60 * _day)!),
+      ],
     );
+  }();
 
-    if (effLeaves > 0) {
-      final backLeaves = Path();
-      for (final (c, len, wid, angle, order, _, _, layer, depth) in tree.leaves) {
-        if (layer == 0 && order < effLeaves * 1.02) {
-          _addLeaf(backLeaves, swayAt(c, depth), len * grow, wid * grow, angle);
-        }
-      }
-      canvas.drawPath(backLeaves, Paint()..color = dim(shadeCol));
-    }
-
-    // 3. C2-Smooth Continuous Trunk & Branches — 100% Unified Fill Silhouette (ZERO internal seams!)
-    final barkBase = Color.lerp(shore, const Color(0xFF4A392C), 0.14 + 0.46 * _day)!;
-    final bark = dim(barkBase);
-    final wood = Path();
-
-    void addSmoothRibbon(Offset p0, Offset c1, Offset c2, Offset p3, double w0, double w1, double flare, int depth) {
-      final a = swayAt(p0, math.max(0, depth - 1));
-      final b = swayAt(c1, depth);
-      final c = swayAt(c2, depth);
-      final d = swayAt(p3, depth);
-      const steps = 14;
-      final leftPts = <Offset>[];
-      final rightPts = <Offset>[];
-      for (var i = 0; i <= steps; i++) {
-        final s = i / steps;
-        final u0 = 1.0 - s;
-        final pos = a * (u0 * u0 * u0) + b * (3 * u0 * u0 * s) + c * (3 * u0 * s * s) + d * (s * s * s);
-        final tan = (b - a) * (3 * u0 * u0) + (c - b) * (6 * u0 * s) + (d - c) * (3 * s * s);
-        final tLen = tan.distance > 0.0001 ? tan.distance : 1.0;
-        final n = Offset(-tan.dy / tLen, tan.dx / tLen);
-        final hw = 0.5 * (w0 * u0 + w1 * s) + flare * math.pow(u0, 3.4);
-        leftPts.add(pos - n * hw);
-        rightPts.add(pos + n * hw);
-      }
-      wood.moveTo(leftPts.first.dx, leftPts.first.dy);
-      for (var i = 1; i <= steps; i++) {
-        wood.lineTo(leftPts[i].dx, leftPts[i].dy);
-      }
-      wood.lineTo(rightPts.last.dx, rightPts.last.dy);
-      for (var i = steps - 1; i >= 0; i--) {
-        wood.lineTo(rightPts[i].dx, rightPts[i].dy);
-      }
-      wood.close();
-    }
-
-    for (final (p0, c1, c2, p3, w0, w1, flare, depth) in tree.branches) {
-      addSmoothRibbon(p0, c1, c2, p3, w0, w1, flare, depth);
-    }
-
-    // Exterior-only rim highlight via dual-pass FILL (never strokes internal branch overlaps!)
-    if (lit > 0.03) {
-      final rimCol = _day > 0.3
-          ? Color.lerp(const Color(0xFFD6B790), const Color(0xFFFFB86B), warm * 0.72)!
-          : const Color(0xFF9CB4DE);
-      final rimAlpha = (_day > 0.3 ? 0.24 + 0.24 * lit : 0.16 * moonlight).clamp(0.0, 0.44);
-      canvas.save();
-      canvas.translate(side * 0.72, -0.25);
-      canvas.drawPath(wood, Paint()..color = dim(rimCol).withValues(alpha: rimAlpha));
-      canvas.restore();
-    }
-
-    // Main unified bark silhouette with smooth directional gradient
-    canvas.drawPath(
-      wood,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment(side * 0.7, -1),
-          end: Alignment(-side * 0.7, 1),
-          colors: [
-            Color.lerp(bark, dim(glow), 0.16 * lit)!,
-            bark,
-            dim(shore),
-          ],
-          stops: const [0.0, 0.62, 1.0],
-        ).createShader(crownBox),
-    );
-
-    // Winter snow resting organically along upper curves of boughs
-    final snow = scene.treeSnow;
-    if (snow > .02) {
-      final snowPaint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..color = dim(_snow);
-      for (final (p0, c1, c2, p3, w0, w1, _, depth) in tree.branches) {
-        if (depth == 0 || depth > 4) continue;
-        final a = swayAt(p0, math.max(0, depth - 1));
-        final b = swayAt(c1, depth);
-        final c = swayAt(c2, depth);
-        final d = swayAt(p3, depth);
-        final span = d - a;
-        final level = span.dx.abs() / (span.distance > 0.001 ? span.distance : 1.0);
-        if (level < 0.30) continue;
-        final wAvg = (w0 + w1) * 0.5;
-        final lift = Offset(0, -wAvg * 0.42);
-        final sPath = Path()
-          ..moveTo(a.dx + lift.dx, a.dy + lift.dy)
-          ..cubicTo(b.dx + lift.dx, b.dy + lift.dy, c.dx + lift.dx, c.dy + lift.dy, d.dx + lift.dx, d.dy + lift.dy);
-        snowPaint.strokeWidth = (wAvg * (0.40 + 0.38 * level) * snow).clamp(0.32, 2.0);
-        canvas.drawPath(sPath, snowPaint);
-      }
-    }
-
-    // 4. Smooth Lakeside Stones & Foreground Reeds
-    final stoneDark = dim(Color.lerp(shore, const Color(0xFF3A4048), 0.16 + 0.30 * _day)!);
-    final stoneLit = dim(Color.lerp(
-      stoneDark,
-      _day > 0.3 ? glow : const Color(0xFF9EB4DC),
-      _day > 0.3 ? 0.24 + 0.16 * warm : 0.18 * moonlight,
-    )!);
-    for (final (sc, rx, ry, tilt) in tree.stones) {
-      canvas.save();
-      canvas.translate(sc.dx, sc.dy);
-      canvas.rotate(tilt);
-      final rRect = Rect.fromCenter(center: Offset.zero, width: rx * 2, height: ry * 2);
-      canvas.drawOval(
-        rRect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment(side * 0.7, -1),
-            end: Alignment(-side * 0.5, 1),
-            colors: [stoneLit, stoneDark, dim(shore)],
-            stops: const [0.0, 0.58, 1.0],
-          ).createShader(rRect),
-      );
-      canvas.restore();
-    }
-    canvas.drawPath(
-      reedsFront,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [dim(reedLitColor), dim(shore)],
-        ).createShader(const Rect.fromLTRB(-30, -20, 36, 4)),
-    );
-    canvas.drawPath(
-      plumes,
-      Paint()..color = dim(Color.lerp(shore, const Color(0xFFCBB292), 0.20 + 0.48 * _day + 0.12 * moonlight)!),
-    );
-
-    // 5. Crisp Zero-Blur Layered Editorial Canopy (3 Clean Tonal Tiers + Sky Windows)
-    if (effLeaves > 0) {
-      final midLeaves = Path();
-      final litToneA = Path();
-      final litToneB = Path();
-      final crestLeaves = Path();
-
-      for (final (c, len, wid, angle, order, tone, padRel, layer, depth) in tree.leaves) {
-        if (layer == 0 || order >= effLeaves * 1.02) continue;
-        final p = swayAt(c, depth);
-        final lLen = len * grow;
-        final lWid = wid * grow;
-        if (layer == 1) {
-          _addLeaf(midLeaves, p, lLen, lWid, angle);
-        } else {
-          final facing = padRel.dx * side * 0.55 - padRel.dy * 0.85;
-          if (facing < -0.10) {
-            _addLeaf(midLeaves, p, lLen, lWid, angle);
-          } else {
-            _addLeaf(tone < 0 ? litToneA : litToneB, p, lLen, lWid, angle);
-            if (facing > 0.46) {
-              _addLeaf(crestLeaves, p + Offset(side * 0.18, -0.22), lLen * 0.84, lWid * 0.66, angle);
-            }
-          }
-        }
-      }
-
-      canvas.drawPath(
-        midLeaves,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment(side * 0.6, -1),
-            end: Alignment(-side * 0.5, 1),
-            colors: [dim(midCol), dim(shadeCol)],
-          ).createShader(crownBox),
-      );
-
-      final warmVar = _day > 0.25 ? Color.lerp(litCol, const Color(0xFFEED06A), 0.14)! : litCol;
-      final coolVar = _day > 0.25 ? Color.lerp(litCol, shadeCol, 0.14)! : Color.lerp(litCol, midCol, 0.25)!;
-      canvas.drawPath(litToneA, Paint()..color = dim(warmVar));
-      canvas.drawPath(litToneB, Paint()..color = dim(coolVar));
-
-      if (lit > 0.04) {
-        final crestAlpha = _day > 0.25
-            ? (0.28 + 0.42 * warm) * _day
-            : (0.20 * moonlight).clamp(0.0, 0.22);
-        canvas.drawPath(
-          crestLeaves,
-          Paint()..color = dim(crestCol).withValues(alpha: crestAlpha.clamp(0.0, 0.85)),
-        );
-      }
-    }
-
-    // Spring only: ultra-delicate pale blossoms (no red polka-dot fruits)
-    final blossom = scene.treeBlossom;
-    if (blossom > .02) {
-      final seen = (.22 + .68 * _day + .18 * moonlight).clamp(0.0, 1.0);
-      final white = dim(Color.lerp(shore, const Color(0xFFFFF8FB), seen)!);
-      final pink = dim(Color.lerp(shore, const Color(0xFFF2B6CC), seen)!);
-      final wPath = Path(), pPath = Path();
-      for (final (c, r, order, rose, depth) in tree.blossoms) {
-        if (order < blossom) {
-          (rose ? pPath : wPath).addOval(Rect.fromCircle(center: swayAt(c, depth), radius: r));
-        }
-      }
-      canvas.drawPath(pPath, Paint()..color = pink);
-      canvas.drawPath(wPath, Paint()..color = white);
-    }
-
-    canvas.restore();
-  }
-
-  /// A pine: tiers of branches narrowing to the top.
-  static Path _pine(Offset base, double height, double width) {
-    final path = Path();
-    const tiers = 5;
+  /// A pine: a slender trunk with branches in drooping, uneven tiers, and the snow that would lie on them.
+  static (Path, Path) _pine(Offset base, double height, double width, int seed) {
+    final rnd = math.Random(seed);
+    final body = Path(), caps = Path();
+    final tiers = 9 + (height / 14).round();
+    body.addPolygon([
+      base.translate(-height * .018, 2),
+      base.translate(0, -height),
+      base.translate(height * .018, 2),
+    ], true);
     for (var i = 0; i < tiers; i++) {
-      final t0 = i / tiers, t1 = (i + 1.6) / tiers;
-      final yb = base.dy - height * t0 * .92;
-      final yt = base.dy - height * math.min(1, t1);
-      final half = width * (1 - t0 * .78);
-      path.addPolygon([Offset(base.dx - half, yb), Offset(base.dx, yt), Offset(base.dx + half, yb)], true);
+      final f = i / tiers;
+      final yy = base.dy - height * (.07 + .90 * f);
+      final half = width * math.pow(1 - f, .86) * (.80 + rnd.nextDouble() * .34) + height * .006;
+      final drop = half * (.30 + .16 * rnd.nextDouble()), thick = height / tiers * 1.05;
+      for (final s in const [-1.0, 1.0]) {
+        final reach = half * (.84 + rnd.nextDouble() * .3);
+        final tip = Offset(base.dx + s * reach, yy + drop);
+        body
+          ..moveTo(base.dx, yy - thick)
+          ..quadraticBezierTo(base.dx + s * reach * .42, yy - thick * .30, tip.dx, tip.dy);
+        // the needles hang in small points along the lower edge
+        const teeth = 5;
+        for (var k = 1; k <= teeth; k++) {
+          final g = 1 - k / teeth;
+          final ex = base.dx + s * reach * g, ey = yy + drop * g * g;
+          body
+            ..lineTo(ex + s * reach * .09, ey + thick * .34)
+            ..lineTo(ex, ey);
+        }
+        body.close();
+        if (rnd.nextDouble() < .8) {
+          caps
+            ..moveTo(base.dx + s * reach * .10, yy - thick * .72)
+            ..quadraticBezierTo(
+              base.dx + s * reach * .46,
+              yy - thick * .28,
+              tip.dx - s * reach * .06,
+              tip.dy - thick * .05,
+            )
+            ..quadraticBezierTo(
+              base.dx + s * reach * .46,
+              yy - thick * .02,
+              base.dx + s * reach * .10,
+              yy - thick * .40,
+            )
+            ..close();
+        }
+      }
     }
-    path.addRect(Rect.fromLTRB(base.dx - width * .08, base.dy - height * .1, base.dx + width * .08, base.dy + 2));
-    return path;
+    return (body, caps);
   }
 }
 
@@ -1528,426 +711,3 @@ Path khatam(Offset c, double r) {
   }
   return path;
 }
-
-/// The big tree, in units of the landscape box with its foot at (0, 0) and up negative, the same on every start:
-/// its limbs (from, to, width at each end) and the clumps of leaves on them (centre, radius, when in the year it is
-/// in leaf 0–1: the lowest values are the last to fall and the first to come, and a tone -1 … 1 for a little
-/// variety in colour).
-final ({
-  List<(Offset, Offset, Offset, double, double, int)> limbs,
-  List<(Offset, double, double, double, double, double, Offset, int)> leaves,
-  List<(Offset, double, double, bool, int)> blossoms,
-  List<(Offset, double, double)> fruits,
-  List<(Offset, double, double, double, double, int)> fallen,
-})
-_bigTree = () {
-  final rnd = math.Random(5150);
-  final limbs = <(Offset, Offset, Offset, double, double, int)>[];
-  final clumps = <(Offset, double, double, double, int)>[];
-
-  void grow(Offset from, double angle, double len, double width, int depth) {
-    final bend = (rnd.nextDouble() - .5) * .22;
-    final to = from + Offset(math.cos(angle + bend), math.sin(angle + bend)) * len;
-    // Curved control point for graceful organic arching
-    final mid = Offset.lerp(from, to, 0.5)!;
-    final normal = Offset(-math.sin(angle), math.cos(angle));
-    final ctrl = mid + normal * ((rnd.nextDouble() - .5) * len * 0.22);
-    final end = math.max(width * .62, .48);
-    limbs.add((from, to, ctrl, width, end, depth));
-
-    if (depth >= 2) {
-      clumps.add((to, 7.5 + rnd.nextDouble() * 4.5, rnd.nextDouble(), rnd.nextDouble() * 2 - 1, depth));
-      if (depth == 3) {
-        clumps.add((Offset.lerp(from, to, .45)!, 6.5 + rnd.nextDouble() * 3.5, rnd.nextDouble(), rnd.nextDouble() * 2 - 1, depth));
-      }
-    }
-    if (depth == 4) return;
-    final n = depth == 0 ? 3 : 2 + (rnd.nextDouble() < .4 ? 1 : 0);
-    for (var i = 0; i < n; i++) {
-      var a = angle + (i - (n - 1) / 2) * (depth == 0 ? .58 : .46) + (rnd.nextDouble() - .5) * .22;
-      a += (-math.pi / 2 - a) * .22; // naturally arch towards the sky
-      grow(to, a, len * (.64 + rnd.nextDouble() * .1), end, depth + 1);
-    }
-  }
-
-  grow(Offset.zero, -math.pi / 2 + .04, 46, 7.2, 0);
-  // two lower limbs, out to each side
-  grow(const Offset(.4, -30), -math.pi / 2 - .95, 22, 3.4, 2);
-  grow(const Offset(.9, -36), -math.pi / 2 + .9, 20, 3.2, 2);
-
-  // inside of crown for summer fullness
-  final rest = clumps.map((c) => c.$1).toList();
-  final mid = rest.reduce((a, b) => a + b) / rest.length.toDouble();
-  for (var i = 0; i < 7; i++) {
-    final a = i / 7 * 2 * math.pi;
-    clumps.insert(0, (
-      mid + Offset(math.cos(a) * 14, math.sin(a) * 9 + 4),
-      10.5 + rnd.nextDouble() * 3.5,
-      rnd.nextDouble(),
-      rnd.nextDouble() * 2 - 1,
-      2,
-    ));
-  }
-
-  final centre = clumps.map((c) => c.$1).reduce((a, b) => a + b) / clumps.length.toDouble();
-  final far = clumps.map((c) => (c.$1 - centre).distance + c.$2).reduce(math.max);
-  final leaves = <(Offset, double, double, double, double, double, Offset, int)>[];
-
-  final l0Count = _isAndroidRich ? 9 : 3;
-  final l1Count = _isAndroidRich ? 14 : 5;
-  final l2Count = _isAndroidRich ? 16 : 6;
-
-  for (final (c, r, order, tone, _) in clumps) {
-    // Botanical leaves arranged in natural radiating sprigs
-    // Layer 0: Deep interior silhouette shadow (behind branches)
-    for (var k = 0; k < l0Count; k++) {
-      final a = rnd.nextDouble() * 2 * math.pi;
-      final dist = math.sqrt(rnd.nextDouble()) * r * 0.72;
-      final p = c + Offset(math.cos(a), math.sin(a) * 0.85) * dist;
-      final outAngle = (p - c).distance > 0.1 ? (p - c).direction : -math.pi / 2;
-      final leafAngle = outAngle + (rnd.nextDouble() - 0.5) * 0.65;
-      final lLen = 3.2 + rnd.nextDouble() * 1.2;
-      final lWid = lLen * (0.42 + rnd.nextDouble() * 0.1);
-      leaves.add((
-        p,
-        lLen,
-        lWid,
-        leafAngle,
-        (order + (rnd.nextDouble() - .5) * .14).clamp(0.0, 1.0),
-        tone + (rnd.nextDouble() - .5) * .5,
-        (p - centre) / far,
-        0, // layer 0: deep shadow
-      ));
-    }
-    // Layer 1: Mid-canopy volume leaves
-    for (var k = 0; k < l1Count; k++) {
-      final a = rnd.nextDouble() * 2 * math.pi;
-      final dist = math.sqrt(rnd.nextDouble()) * r * 0.88;
-      final p = c + Offset(math.cos(a), math.sin(a) * 0.88) * dist;
-      final outAngle = (p - c).distance > 0.1 ? (p - c).direction : -math.pi / 2;
-      final leafAngle = outAngle + (rnd.nextDouble() - 0.5) * 0.65;
-      final lLen = 3.4 + rnd.nextDouble() * 1.3;
-      final lWid = lLen * (0.43 + rnd.nextDouble() * 0.1);
-      leaves.add((
-        p,
-        lLen,
-        lWid,
-        leafAngle,
-        (order + (rnd.nextDouble() - .5) * .16).clamp(0.0, 1.0),
-        tone + (rnd.nextDouble() - .5) * .6,
-        (p - centre) / far,
-        1, // layer 1: mid canopy
-      ));
-    }
-    // Layer 2: Outer foreground leaves (reaching out into the air, rim lighting, detailed facets)
-    for (var k = 0; k < l2Count; k++) {
-      final a = rnd.nextDouble() * 2 * math.pi;
-      final dist = (0.35 + 0.65 * math.sqrt(rnd.nextDouble())) * r * 1.04;
-      final p = c + Offset(math.cos(a), math.sin(a) * 0.9) * dist;
-      final outAngle = (p - c).distance > 0.1 ? (p - c).direction : -math.pi / 2;
-      final leafAngle = outAngle + (rnd.nextDouble() - 0.5) * 0.6;
-      final lLen = 3.6 + rnd.nextDouble() * 1.4;
-      final lWid = lLen * (0.44 + rnd.nextDouble() * 0.08);
-      leaves.add((
-        p,
-        lLen,
-        lWid,
-        leafAngle,
-        (order + (rnd.nextDouble() - .5) * .16).clamp(0.0, 1.0),
-        tone + (rnd.nextDouble() - .5) * .7,
-        (p - centre) / far,
-        2, // layer 2: foreground & rim
-      ));
-    }
-  }
-
-  // Also add small sprigs of leaves directly along the smaller branches (depth >= 2)
-  for (final (a, b, _, _, wb, depth) in limbs) {
-    if (depth < 2 || wb > 2.8) continue;
-    final limbDir = (b - a).direction;
-    for (var k = 0; k < 4; k++) {
-      final t = 0.3 + rnd.nextDouble() * 0.65;
-      final pt = Offset.lerp(a, b, t)!;
-      final sideSign = (k % 2 == 0) ? 1.0 : -1.0;
-      final offsetDist = 1.2 + rnd.nextDouble() * 2.5;
-      final normal = Offset(-math.sin(limbDir), math.cos(limbDir));
-      final p = pt + normal * (sideSign * offsetDist);
-      final leafAngle = limbDir + sideSign * (0.45 + rnd.nextDouble() * 0.4);
-      final lLen = 3.2 + rnd.nextDouble() * 1.0;
-      final lWid = lLen * 0.44;
-      leaves.add((
-        p,
-        lLen,
-        lWid,
-        leafAngle,
-        rnd.nextDouble(),
-        (rnd.nextDouble() - 0.5) * 0.8,
-        (p - centre) / far,
-        (rnd.nextDouble() < 0.6 ? 2 : 1),
-      ));
-    }
-  }
-
-  final extra = math.Random(7171);
-  final blossoms = <(Offset, double, double, bool, int)>[];
-  for (final (c, r, _, _, depth) in clumps) {
-    for (var k = 0; k < 8; k++) {
-      final a = extra.nextDouble() * 2 * math.pi;
-      final p = c + Offset(math.cos(a), math.sin(a)) * (math.sqrt(extra.nextDouble()) * r * 1.05);
-      blossoms.add((p, 1.0 + extra.nextDouble() * .9, extra.nextDouble(), extra.nextDouble() < .45, depth));
-    }
-  }
-  for (final (a, b, _, _, wb, depth) in limbs) {
-    if (wb > 2) continue;
-    for (var k = 0; k < 2; k++) {
-      final p = Offset.lerp(a, b, .4 + extra.nextDouble() * .6)!;
-      final jitter = Offset((extra.nextDouble() - .5) * 2.4, (extra.nextDouble() - .5) * 2.4);
-      blossoms.add((p + jitter, .9 + extra.nextDouble() * .7, extra.nextDouble(), extra.nextDouble() < .45, depth));
-    }
-  }
-  final fruits = <(Offset, double, double)>[];
-  for (var k = 0; k < 28; k++) {
-    final (c, r, _, _, _) = clumps[extra.nextInt(clumps.length)];
-    final a = extra.nextDouble() * 2 * math.pi;
-    fruits.add((c + Offset(math.cos(a), math.sin(a)) * (r * .75 * extra.nextDouble()), 1.5 + extra.nextDouble() * .5, extra.nextDouble()));
-  }
-  final fallen = <(Offset, double, double, double, double, int)>[];
-  for (var k = 0; k < 120; k++) {
-    final spread = .25 + .75 * extra.nextDouble();
-    final p = Offset((extra.nextDouble() * 2 - 1) * 50 * spread, .2 + extra.nextDouble() * 9 * spread);
-    final lLen = 2.8 + extra.nextDouble() * 1.2;
-    final lWid = lLen * (0.38 + extra.nextDouble() * 0.1);
-    final lAngle = (extra.nextDouble() - 0.5) * 0.6; // gentle ground resting tilt
-    fallen.add((
-      p,
-      lLen,
-      lWid,
-      lAngle,
-      extra.nextDouble(),
-      extra.nextInt(3),
-    ));
-  }
-  return (limbs: limbs, leaves: leaves, blossoms: blossoms, fruits: fruits, fallen: fallen);
-}();
-
-/// Sculptural Android lakeside olive-inspired tree:
-/// - C2-smooth continuous cubic-bezier trunk & organically curved boughs (zero rendering seams)
-/// - 4 distinct, airy zero-blur editorial foliage pads with crisp sky windows between boughs
-/// - Hair-fine filigree terminal twigs for graceful autumn thinning & winter silhouette
-/// - Delicate shoreline stones and slender lakeside reeds
-final ({
-  List<(Offset, Offset, Offset, Offset, double, double, double, int)> branches,
-  List<(Offset, double, double, double, double, double, Offset, int, int)> leaves,
-  List<(Offset, double, double, bool, int)> blossoms,
-  List<(Offset, double, double, double, double, int)> fallen,
-  List<(Offset, double, double, double)> stones,
-  List<(double, double, double, double, bool, bool)> reeds,
-})
-_androidSculptedTree = () {
-  final rnd = math.Random(6208);
-  final branches = <(Offset, Offset, Offset, Offset, double, double, double, int)>[];
-  final pads = <(Offset, double, double, double, int)>[];
-
-  Offset cubicAt(Offset a, Offset b, Offset c, Offset d, double s) {
-    final u = 1.0 - s;
-    return a * (u * u * u) + b * (3 * u * u * s) + c * (3 * u * s * s) + d * (s * s * s);
-  }
-
-  void addCubicLimb(Offset p0, Offset c1, Offset c2, Offset p3, double w0, double w1, double flare, int depth) {
-    branches.add((p0, c1, c2, p3, w0, w1, flare, depth));
-  }
-
-  void growTwigs(Offset from, double angle, double len, double w0, int depth, int maxDepth, {bool makePad = true}) {
-    final bend = (rnd.nextDouble() - 0.48) * 0.24;
-    final to = from + Offset(math.cos(angle + bend), math.sin(angle + bend)) * len;
-    final n = Offset(-math.sin(angle), math.cos(angle));
-    final curve = (rnd.nextDouble() - 0.5) * len * 0.28;
-    final c1 = Offset.lerp(from, to, 0.34)! + n * curve;
-    final c2 = Offset.lerp(from, to, 0.68)! + n * (curve * 0.65);
-    final w1 = math.max(w0 * 0.58, 0.20);
-    addCubicLimb(from, c1, c2, to, w0, w1, w0 * 0.14, depth);
-
-    if (makePad && depth == maxDepth - 1) {
-      pads.add((to, 11.2 + rnd.nextDouble() * 3.5, 6.4 + rnd.nextDouble() * 2.2, rnd.nextDouble() * 0.75, depth));
-    }
-    if (depth >= maxDepth) return;
-
-    final nFork = depth <= 2 ? 2 : (rnd.nextDouble() < 0.38 ? 3 : 2);
-    for (var i = 0; i < nFork; i++) {
-      final spread = depth <= 2 ? 0.54 : 0.44;
-      var a = angle + (i - (nFork - 1) / 2.0) * spread + (rnd.nextDouble() - 0.5) * 0.16;
-      a += (-math.pi / 2 + 0.08 - a) * 0.16;
-      final anchor = cubicAt(from, c1, c2, to, 0.90);
-      growTwigs(anchor, a, len * (0.64 + rnd.nextDouble() * 0.10), w1 * 1.02, depth + 1, maxDepth, makePad: makePad);
-    }
-  }
-
-  // 1. SINGLE continuous C2-smooth S-curved trunk from rooted bank up into crown fork
-  const t0 = Offset(0.0, 2.6);
-  const tc1 = Offset(-5.5, -16.0);
-  const tc2 = Offset(-1.5, -34.0);
-  const t3 = Offset(7.5, -54.0);
-  addCubicLimb(t0, tc1, tc2, t3, 7.4, 3.5, 5.8, 0);
-
-  // Subtle organic ground root toes seamlessly emerging from t0
-  addCubicLimb(const Offset(-1.5, 0.8), const Offset(-7.0, 2.4), const Offset(-13.0, 2.9), const Offset(-18.0, 3.4), 3.2, 0.45, 0.7, 0);
-  addCubicLimb(const Offset(1.5, 0.8), const Offset(7.5, 2.3), const Offset(13.5, 2.8), const Offset(19.0, 3.5), 3.2, 0.45, 0.7, 0);
-
-  // 2. Four gracefully curved sculptural boughs anchored cleanly inside trunk spline -> 4 airy pads
-  // Bough A (Upper-Left Balance Pad): sinuous gentle arch
-  final bLeftStart = cubicAt(t0, tc1, tc2, t3, 0.70);
-  const bLeftC1 = Offset(-9.0, -48.0);
-  const bLeftC2 = Offset(-19.5, -62.0);
-  const bLeftEnd = Offset(-25.5, -76.0);
-  addCubicLimb(bLeftStart, bLeftC1, bLeftC2, bLeftEnd, 3.2, 1.35, 0.65, 1);
-  growTwigs(bLeftEnd, -math.pi / 2 - 0.55, 13.5, 1.4, 2, 4);
-  growTwigs(cubicAt(bLeftStart, bLeftC1, bLeftC2, bLeftEnd, 0.58), -math.pi / 2 - 0.88, 12.0, 1.25, 2, 4);
-  pads.add((const Offset(-28.0, -84.0), 19.0, 10.2, 0.16, 3));
-
-  // Bough B (Main Upper-Center Umbrella Pad): gentle reverse S-curve upward
-  final bMidStart = cubicAt(t0, tc1, tc2, t3, 0.94);
-  const bMidC1 = Offset(10.5, -66.0);
-  const bMidC2 = Offset(2.0, -79.0);
-  const bMidEnd = Offset(3.5, -93.0);
-  addCubicLimb(bMidStart, bMidC1, bMidC2, bMidEnd, 3.4, 1.4, 0.45, 1);
-  growTwigs(bMidEnd, -math.pi / 2 - 0.36, 14.5, 1.4, 2, 4);
-  growTwigs(bMidEnd, -math.pi / 2 + 0.38, 15.0, 1.4, 2, 4);
-  growTwigs(cubicAt(bMidStart, bMidC1, bMidC2, bMidEnd, 0.52), -math.pi / 2 - 0.72, 11.0, 1.15, 2, 4);
-  pads.add((const Offset(2.0, -104.0), 24.5, 11.8, 0.08, 3));
-
-  // Bough C (Upper-Right Sunward Pad): graceful sweeping curve outward
-  final bRightStart = cubicAt(t0, tc1, tc2, t3, 0.90);
-  const bRightC1 = Offset(17.5, -59.0);
-  const bRightC2 = Offset(28.5, -67.0);
-  const bRightEnd = Offset(35.0, -80.0);
-  addCubicLimb(bRightStart, bRightC1, bRightC2, bRightEnd, 3.0, 1.25, 0.55, 1);
-  growTwigs(bRightEnd, -math.pi / 2 + 0.65, 14.0, 1.3, 2, 4);
-  growTwigs(bRightEnd, -math.pi / 2 + 0.15, 12.5, 1.2, 2, 4);
-  growTwigs(cubicAt(bRightStart, bRightC1, bRightC2, bRightEnd, 0.55), -math.pi / 2 + 0.92, 10.5, 1.05, 2, 4);
-  pads.add((const Offset(36.5, -88.0), 20.5, 10.2, 0.20, 3));
-
-  // Bough D (Lower-Right Delicate Lakeside Pad): poised arch hovering above the water
-  final bLakeStart = cubicAt(t0, tc1, tc2, t3, 0.58);
-  const bLakeC1 = Offset(11.0, -34.0);
-  const bLakeC2 = Offset(21.5, -44.5);
-  const bLakeEnd = Offset(31.5, -45.5);
-  addCubicLimb(bLakeStart, bLakeC1, bLakeC2, bLakeEnd, 2.4, 0.95, 0.60, 1);
-  growTwigs(bLakeEnd, -0.32, 11.5, 1.0, 2, 4);
-  growTwigs(cubicAt(bLakeStart, bLakeC1, bLakeC2, bLakeEnd, 0.60), -0.92, 10.5, 0.95, 2, 4);
-  pads.add((const Offset(34.5, -52.0), 16.0, 8.0, 0.26, 3));
-
-  // 3. Populate each airy pad with CRISP layered olive leaves (zero blur, poised fullness + sky windows)
-  final leaves = <(Offset, double, double, double, double, double, Offset, int, int)>[];
-  for (final (c, rx, ry, baseOrder, depth) in pads) {
-    // Layer 0: crisp lower underside shadow sprigs
-    for (var k = 0; k < 18; k++) {
-      final a = rnd.nextDouble() * 2 * math.pi;
-      final dist = math.sqrt(rnd.nextDouble()) * 0.86;
-      final ox = math.cos(a) * rx * dist;
-      final oy = math.sin(a) * ry * dist + ry * 0.20;
-      final p = c + Offset(ox, oy);
-      final outAng = Offset(ox, oy).distance > 0.1 ? Offset(ox, oy).direction : -math.pi / 2;
-      final lLen = 2.9 + rnd.nextDouble() * 1.0;
-      leaves.add((
-        p,
-        lLen,
-        lLen * 0.37,
-        outAng + (rnd.nextDouble() - 0.5) * 0.65,
-        (baseOrder + (rnd.nextDouble() - 0.35) * 0.35).clamp(0.0, 1.0),
-        rnd.nextDouble() * 2 - 1,
-        Offset(ox / rx, oy / ry),
-        0,
-        depth,
-      ));
-    }
-    // Layer 1: airy mid-pad olive foliage sprigs
-    for (var k = 0; k < 28; k++) {
-      final a = rnd.nextDouble() * 2 * math.pi;
-      final dist = (0.14 + 0.84 * math.sqrt(rnd.nextDouble()));
-      final ox = math.cos(a) * rx * dist;
-      final oy = math.sin(a) * ry * dist;
-      final p = c + Offset(ox, oy);
-      final outAng = Offset(ox, oy).distance > 0.1 ? Offset(ox, oy).direction : -math.pi / 2;
-      final lLen = 3.0 + rnd.nextDouble() * 1.1;
-      leaves.add((
-        p,
-        lLen,
-        lLen * 0.36,
-        outAng + (rnd.nextDouble() - 0.5) * 0.60,
-        (baseOrder + (rnd.nextDouble() - 0.35) * 0.38).clamp(0.0, 1.0),
-        rnd.nextDouble() * 2 - 1,
-        Offset(ox / rx, oy / ry),
-        1,
-        depth,
-      ));
-    }
-    // Layer 2: crisp outer contour & top crest olive leaves
-    for (var k = 0; k < 32; k++) {
-      final a = rnd.nextDouble() * 2 * math.pi;
-      final dist = 0.40 + 0.64 * math.sqrt(rnd.nextDouble());
-      final ox = math.cos(a) * rx * dist;
-      final oy = math.sin(a) * ry * dist - ry * 0.08;
-      final p = c + Offset(ox, oy);
-      final outAng = Offset(ox, oy).distance > 0.1 ? Offset(ox, oy).direction : -math.pi / 2;
-      final lLen = 2.8 + rnd.nextDouble() * 1.05;
-      leaves.add((
-        p,
-        lLen,
-        lLen * 0.35,
-        outAng + (rnd.nextDouble() - 0.5) * 0.52,
-        (baseOrder + (rnd.nextDouble() - 0.35) * 0.40).clamp(0.0, 1.0),
-        rnd.nextDouble() * 2 - 1,
-        Offset((ox / rx).clamp(-1.0, 1.0), (oy / ry).clamp(-1.0, 1.0)),
-        2,
-        depth,
-      ));
-    }
-  }
-
-  final extra = math.Random(9404);
-  final blossoms = <(Offset, double, double, bool, int)>[];
-  for (final (c, rx, ry, _, depth) in pads) {
-    for (var k = 0; k < 8; k++) {
-      final a = extra.nextDouble() * 2 * math.pi;
-      final dist = math.sqrt(extra.nextDouble()) * 0.95;
-      final p = c + Offset(math.cos(a) * rx * dist, math.sin(a) * ry * dist);
-      blossoms.add((p, 0.85 + extra.nextDouble() * 0.65, extra.nextDouble(), extra.nextDouble() < 0.45, depth));
-    }
-  }
-
-  final fallen = <(Offset, double, double, double, double, int)>[];
-  for (var k = 0; k < 90; k++) {
-    final spread = 0.22 + 0.78 * extra.nextDouble();
-    final p = Offset((extra.nextDouble() * 2 - 1) * 42 * spread + 2.0, 0.6 + extra.nextDouble() * 6.5 * spread);
-    final lLen = 2.3 + extra.nextDouble() * 0.9;
-    fallen.add((p, lLen, lLen * 0.36, (extra.nextDouble() - 0.5) * 0.5, extra.nextDouble(), extra.nextInt(3)));
-  }
-
-  const stones = <(Offset, double, double, double)>[
-    (Offset(-19.5, 2.8), 3.2, 1.5, -0.08),
-    (Offset(-14.8, 3.3), 2.2, 1.15, 0.09),
-    (Offset(13.2, 3.3), 3.4, 1.6, 0.06),
-    (Offset(18.6, 2.9), 2.4, 1.2, -0.10),
-    (Offset(22.8, 3.4), 1.8, 0.95, 0.05),
-  ];
-
-  final reeds = <(double, double, double, double, bool, bool)>[
-    (-24.0, 12.0, -2.6, 0.72, false, false),
-    (-22.4, 16.0, -1.9, 0.80, true, true),
-    (-20.8, 9.8, -1.2, 0.65, false, true),
-    (16.2, 9.0, 1.5, 0.62, false, true),
-    (18.2, 15.5, 2.8, 0.80, true, true),
-    (20.2, 11.8, 3.4, 0.70, false, true),
-    (22.2, 18.0, 4.0, 0.85, true, false),
-    (24.4, 10.6, 3.2, 0.65, false, true),
-  ];
-
-  return (
-    branches: branches,
-    leaves: leaves,
-    blossoms: blossoms,
-    fallen: fallen,
-    stones: stones,
-    reeds: reeds,
-  );
-}();

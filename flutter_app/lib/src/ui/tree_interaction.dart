@@ -2,9 +2,10 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../logic/prayer.dart';
+import 'haptics.dart';
+import 'pond.dart' show Pond;
 import 'sky.dart' show SkyClock;
 
 /// Botanical olive leaf drawer matching the tree in landscape.dart.
@@ -192,24 +193,6 @@ class _AmbientMote {
   final double phase;
 }
 
-class _WaterRipple {
-  const _WaterRipple({
-    required this.pos,
-    required this.color,
-    required this.spawnTime,
-    this.maxRadius = 18.0,
-    this.concentric = true,
-  });
-
-  static const double duration = 1.75;
-
-  final Offset pos;
-  final Color color;
-  final double spawnTime;
-  final double maxRadius;
-  final bool concentric;
-}
-
 class _StartledBird {
   const _StartledBird({
     required this.start,
@@ -250,7 +233,6 @@ class TreeInteraction extends ChangeNotifier {
   final List<_ReedImpulse> _reedImpulses = [];
   final List<_FallingLeaf> _leaves = [];
   final List<_AmbientMote> _motes = [];
-  final List<_WaterRipple> _ripples = [];
   _StartledBird? _activeBird;
 
   double _lastTapTime = -10.0;
@@ -263,7 +245,6 @@ class TreeInteraction extends ChangeNotifier {
       _reedImpulses.isNotEmpty ||
       _leaves.isNotEmpty ||
       _motes.isNotEmpty ||
-      _ripples.isNotEmpty ||
       _activeBird != null;
 
   void _ensureClock() {
@@ -284,7 +265,6 @@ class TreeInteraction extends ChangeNotifier {
     final t = SkyClock.shared.seconds;
     _tapImpulses.removeWhere((item) => t - item.tapTime > 2.8);
     _reedImpulses.removeWhere((item) => t - item.tapTime > 2.6);
-    _ripples.removeWhere((r) => t - r.spawnTime > _WaterRipple.duration);
     _leaves.removeWhere((l) {
       if (l.landTime != null) return t - l.landTime! > 1.65;
       return t - l.spawnTime > 5.2;
@@ -308,7 +288,6 @@ class TreeInteraction extends ChangeNotifier {
     _reedImpulses.clear();
     _leaves.clear();
     _motes.clear();
-    _ripples.clear();
     _activeBird = null;
     _releaseClock();
     if (had) notifyListeners();
@@ -320,7 +299,7 @@ class TreeInteraction extends ChangeNotifier {
     final u = boxH / 100.0;
     final originX = (76.0 / 400.0) * size.width;
     final originY = top + 84.4 * u;
-    return (origin: Offset(originX, originY), scale: u * 0.86, u: u, lakeY: originY);
+    return (origin: Offset(originX, originY), scale: u * 0.86, u: u, lakeY: originY - 7.5 * u);
   }
 
   /// Classifies a screen touch into the tree's anatomical zone, or `null` if outside.
@@ -377,21 +356,12 @@ class TreeInteraction extends ChangeNotifier {
 
     // Zone 3: Shoreline / Reeds — swish reeds & ripple water right where tapped, zero false leaves
     if (hit.zone == TreeTouchZone.shoreline) {
-      HapticFeedback.selectionClick();
+      Haptics.tick();
       final dir = localTap.dx >= 0 ? 1.0 : -1.0;
       _reedImpulses.add(_ReedImpulse(tapTime: t, intensity: 1.0 + _rnd.nextDouble() * 0.35, direction: dir));
       if (_reedImpulses.length > 6) _reedImpulses.removeAt(0);
 
-      final rippleY = math.max(pos.dy, m.lakeY - 1.2 * m.u);
-      _ripples.add(
-        _WaterRipple(
-          pos: Offset(pos.dx, rippleY),
-          color: isDay ? const Color(0x52FFFFFF) : const Color(0x3CA8C4EE),
-          spawnTime: t,
-          maxRadius: 24.0,
-          concentric: true,
-        ),
-      );
+      Pond.shared.ring(Offset(pos.dx, math.min(pos.dy, m.lakeY)), .8);
       notifyListeners();
       return;
     }
@@ -408,7 +378,7 @@ class TreeInteraction extends ChangeNotifier {
     final crowded = _leaves.length >= _maxActiveLeaves - 4;
 
     if (hit.zone == TreeTouchZone.canopyPad) {
-      HapticFeedback.selectionClick();
+      Haptics.tick();
       final pad = _canopyPads[hit.padIndex];
       // Push gently away from the touched side, softly favoring rightward lake breeze
       final rawDir = localTap.dx <= pad.center.dx ? 1.0 : -1.0;
@@ -445,7 +415,7 @@ class TreeInteraction extends ChangeNotifier {
       }
     } else {
       // Trunk tap: resonant whole-crown shudder + scattered leaves from across the crown
-      HapticFeedback.lightImpact();
+      Haptics.light();
       final dir = localTap.dx <= 4.0 ? 1.0 : -1.0;
       final intensity = (_consecutiveTaps > 2 ? 1.15 : 0.82) + _rnd.nextDouble() * 0.2;
 
@@ -469,7 +439,7 @@ class TreeInteraction extends ChangeNotifier {
 
     // Quiet distant silhouette bird on 3 rapid taps
     if (_consecutiveTaps >= 3 && _activeBird == null) {
-      HapticFeedback.mediumImpact();
+      Haptics.medium();
       final birdOrigin = m.origin + const Offset(10.0, -108.0) * m.scale;
       _activeBird = _StartledBird(
         start: birdOrigin,
@@ -546,6 +516,22 @@ class TreeInteraction extends ChangeNotifier {
     }
   }
 
+  /// The pushes the crown is under now, for the program that bends its picture: where, how far, how wide it is felt.
+  List<(Offset, double, double)> pushesAt(double t) {
+    final out = <(Offset, double, double)>[];
+    for (final imp in _tapImpulses.reversed) {
+      final dt = t - imp.tapTime;
+      if (dt < 0 || dt >= 2.7) continue;
+      out.add((
+        imp.focus,
+        math.sin(dt * 12.6) * math.exp(-dt * 2.5) * imp.intensity * imp.direction * 1.5,
+        imp.spread,
+      ));
+      if (out.length == 4) break;
+    }
+    return out;
+  }
+
   /// Overall tree sway impulse (for desktop/legacy callers and sympathetic motion).
   double rustleAt(double t) => rustleAtPoint(t, const Offset(4.0, -80.0));
 
@@ -595,39 +581,6 @@ class TreeInteraction extends ChangeNotifier {
     final lakeY = m.lakeY;
     final pal = palette ?? TreeLeafPalette.fromScene(scene, isDay);
 
-    // 1. Concentric Perspective Water Ripples
-    _ripples.removeWhere((r) => t - r.spawnTime > _WaterRipple.duration);
-    for (final r in _ripples) {
-      final dt = t - r.spawnTime;
-      if (dt < 0) continue;
-      final progress = (dt / _WaterRipple.duration).clamp(0.0, 1.0);
-      final eased = 1.0 - math.pow(1.0 - progress, 2.2);
-      final radius = 1.8 + eased * r.maxRadius;
-      final alpha = math.pow(1.0 - progress, 1.4) * 0.48;
-
-      canvas.save();
-      canvas.translate(r.pos.dx, r.pos.dy);
-      canvas.scale(1.0, 0.34);
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.95
-        ..color = r.color.withValues(alpha: alpha);
-      canvas.drawCircle(Offset.zero, radius, paint);
-
-      // Subtle trailing inner ring for natural water refraction
-      if (r.concentric && dt > 0.22) {
-        final p2 = ((dt - 0.22) / (_WaterRipple.duration - 0.22)).clamp(0.0, 1.0);
-        final e2 = 1.0 - math.pow(1.0 - p2, 2.0);
-        final r2 = 1.2 + e2 * (r.maxRadius * 0.68);
-        final a2 = math.pow(1.0 - p2, 1.5) * 0.30;
-        paint
-          ..strokeWidth = 0.75
-          ..color = r.color.withValues(alpha: a2);
-        canvas.drawCircle(Offset.zero, r2, paint);
-      }
-      canvas.restore();
-    }
-
     // 2. Aerodynamic Falling Leaves / Winter Snow-Dust
     _leaves.removeWhere((l) {
       if (l.landTime != null) return t - l.landTime! > 1.65;
@@ -651,15 +604,8 @@ class TreeInteraction extends ChangeNotifier {
           leaf.landPos = Offset(curX, lakeY + (curY - lakeY) * 0.25);
           leaf.landAngle = leaf.angle + flutter * 0.55 + dt * leaf.slowSpin;
           if (!leaf.isSnowDust) {
-            _ripples.add(
-              _WaterRipple(
-                pos: leaf.landPos!,
-                color: isDay ? const Color(0x48FFFFFF) : const Color(0x34A8C4EE),
-                spawnTime: t,
-                maxRadius: 14.5,
-                concentric: true,
-              ),
-            );
+            // a leaf that lands on the water opens a small ring
+            Pond.shared.ring(leaf.landPos!, .4);
           }
         }
       }

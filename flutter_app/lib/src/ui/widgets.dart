@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/physics.dart';
 
 import '../logic/cities.dart';
 import 'colors.dart';
 import 'glass.dart';
+import 'haptics.dart';
 import 'svg_icon.dart';
 import 'text.dart';
 
-const Color _skyFill = Color(0x21FFFFFF);
-const Color _skyBorder = Color(0x3DFFFFFF);
 const Color _white = Color(0xFFFFFFFF);
 
-/// Makes a widget tappable with an accessible name. It dips a little under the finger, so every tap is felt
-/// at once.
+/// Makes a widget tappable with an accessible name. It gives under the finger at once, springs back when it is let
+/// go, and ticks, so every tap is felt before anything else has happened.
 class Tap extends StatefulWidget {
   const Tap({super.key, required this.onTap, required this.label, required this.child, this.button = true});
 
@@ -25,11 +24,36 @@ class Tap extends StatefulWidget {
   State<Tap> createState() => _TapState();
 }
 
-class _TapState extends State<Tap> {
-  bool _down = false;
+class _TapState extends State<Tap> with SingleTickerProviderStateMixin {
+  /// 0 at rest, 1 pressed; a quick spring lets it swing a little past rest.
+  late final AnimationController _press = AnimationController.unbounded(vsync: this);
+  static const _spring = SpringDescription(mass: 1, stiffness: 620, damping: 26);
 
-  void _press(bool down) {
-    if (_down != down) setState(() => _down = down);
+  void _down(TapDownDetails _) {
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _press.animateTo(1, duration: const Duration(milliseconds: 70), curve: Curves.easeOut);
+  }
+
+  void _up() {
+    if (_press.value == 0 && !_press.isAnimating) return;
+    _press
+        .animateWith(
+          SpringSimulation(_spring, _press.value, 0, 0, tolerance: const Tolerance(distance: .002, velocity: .02)),
+        )
+        .whenCompleteOrCancel(() {
+          if (mounted && !_press.isAnimating && _press.value.abs() < .01) _press.value = 0;
+        });
+  }
+
+  void _tap() {
+    Haptics.tick();
+    widget.onTap();
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
   }
 
   @override
@@ -40,20 +64,11 @@ class _TapState extends State<Tap> {
     onTap: widget.onTap,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
-      onTapDown: (_) => _press(true),
-      onTapUp: (_) => _press(false),
-      onTapCancel: () => _press(false),
-      child: AnimatedScale(
-        scale: _down ? .95 : 1,
-        duration: Duration(milliseconds: _down ? 70 : 160),
-        curve: Curves.easeOut,
-        child: AnimatedOpacity(
-          opacity: _down ? .8 : 1,
-          duration: Duration(milliseconds: _down ? 70 : 160),
-          child: widget.child,
-        ),
-      ),
+      onTap: _tap,
+      onTapDown: _down,
+      onTapUp: (_) => _up(),
+      onTapCancel: _up,
+      child: ScaleTransition(scale: _press.drive(Tween(begin: 1, end: .94)), child: widget.child),
     ),
   );
 }
@@ -70,23 +85,36 @@ class RoundIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final circle = Container(
-      width: 40,
-      height: 40,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: onSky ? _skyFill : c.surface,
-        border: Border.all(color: onSky ? _skyBorder : c.line),
-      ),
-      child: SvgIcon(icon, size: 19, color: onSky ? _white : c.ink),
+    final sign = SizedBox(
+      width: 42,
+      height: 42,
+      child: Center(child: SvgIcon(icon, size: 19, color: onSky ? _white : c.ink)),
     );
     return Tap(
       onTap: onTap,
       label: label,
-      child: onSky
-          ? Glass(radius: 999, fill: Colors.transparent, border: Colors.transparent, blur: 14, child: circle)
-          : circle,
+      child: onSky ? Glass(child: sign) : _PagePill(child: sign),
+    );
+  }
+}
+
+/// A pill on a page that is not the sky.
+class _PagePill extends StatelessWidget {
+  const _PagePill({required this.child, this.padding = EdgeInsets.zero});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Shape.pill),
+        color: c.surface,
+        border: Border.all(color: c.line),
+      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }
@@ -162,28 +190,17 @@ class PillButton extends StatelessWidget {
         ),
       ],
     );
-    final box = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        color: onSky ? _skyFill : c.surface,
-        border: Border.all(color: onSky ? _skyBorder : c.line),
-      ),
-      child: row,
-    );
     return Tap(
       onTap: onTap,
       label: semanticsLabel ?? label,
-      child: onSky
-          ? Glass(radius: 999, fill: Colors.transparent, border: Colors.transparent, blur: 14, child: box)
-          : box,
+      child: onSky ? Glass(padding: padding, child: row) : _PagePill(padding: padding, child: row),
     );
   }
 }
 
 final String _widestCity = cities.reduce((a, b) => a.name.length >= b.name.length ? a : b).name;
 
-/// The city picker: a pill that opens a list of the cities.
+/// The city picker: a pill that opens the list of the cities.
 class CityPicker extends StatelessWidget {
   const CityPicker({super.key, required this.city, required this.onSelected, this.onSky = false});
 
@@ -195,14 +212,9 @@ class CityPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final fg = onSky ? _white : c.ink;
-    final pill = Container(
-      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .52),
-      padding: const EdgeInsets.fromLTRB(16, 8, 36, 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        color: onSky ? _skyFill : c.surface,
-        border: Border.all(color: onSky ? _skyBorder : c.line),
-      ),
+    const padding = EdgeInsets.fromLTRB(17, 10, 37, 9);
+    final name = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .52 - padding.horizontal),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -245,84 +257,79 @@ class CityPicker extends StatelessWidget {
         ],
       ),
     );
-    return Semantics(
+    return Tap(
+      onTap: () => _choose(context),
       label: 'Qyteti: ${city.name}',
-      button: true,
-      excludeSemantics: true,
-      child: PopupMenuButton<City>(
-        tooltip: 'Qyteti',
-        position: PopupMenuPosition.under,
-        offset: const Offset(0, 6),
-        color: c.surface,
-        elevation: 6,
-        constraints: const BoxConstraints(minWidth: 190),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: c.line),
-        ),
-        onSelected: (selected) {
-          HapticFeedback.selectionClick();
-          onSelected(selected);
-        },
-        itemBuilder: (context) {
-          final umrahCities = [for (final item in cities) if (item.isUmrah) item];
-          final kosovoCities = [for (final item in cities) if (!item.isUmrah) item];
-          PopupMenuItem<City> tile(City item) => PopupMenuItem<City>(
-            value: item,
-            height: item.subtitle != null ? 52 : 44,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        style: vt(
-                          15.5,
-                          item.id == city.id ? 800 : 650,
-                          color: item.id == city.id ? c.accent : c.ink,
-                          height: 1.25,
-                        ),
-                      ),
-                      if (item.subtitle != null)
-                        Text(
-                          item.subtitle!,
-                          style: vt(11.5, 550, color: c.muted, height: 1.25),
-                        ),
-                    ],
-                  ),
+      child: onSky ? Glass(padding: padding, child: name) : _PagePill(padding: padding, child: name),
+    );
+  }
+
+  Future<void> _choose(BuildContext context) async {
+    final picked = await showGlassSheet<City>(context, (_) => _CityList(city: city));
+    if (picked != null) onSelected(picked);
+  }
+}
+
+/// The cities, on the same sheet as everything else.
+class _CityList extends StatelessWidget {
+  const _CityList({required this.city});
+
+  final City city;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    Widget heading(String text, Color color) => Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+      child: Text(text, style: vt(11.5, 800, color: color, ls: .08, height: 1.3)),
+    );
+    Widget tile(City item) {
+      final on = item.id == city.id;
+      return Tap(
+        onTap: () => Navigator.of(context).pop(item),
+        label: item.name,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: on ? const Color(0x2EFFFFFF) : null,
+            borderRadius: BorderRadius.circular(Shape.inner),
+            border: Border.all(color: on ? const Color(0x33FFFFFF) : Colors.transparent),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.name, style: vt(16, on ? 850 : 680, color: _white, height: 1.3)),
+                    if (item.subtitle != null)
+                      Text(item.subtitle!, style: vt(12, 550, color: const Color(0x9EFFFFFF), height: 1.3)),
+                  ],
                 ),
-                if (item.id == city.id) SvgIcon(VIcon.check, size: 18, color: c.accent),
-              ],
-            ),
-          );
-          return <PopupMenuEntry<City>>[
-            PopupMenuItem<City>(
-              enabled: false,
-              height: 28,
-              child: Text(
-                'UMRE · ARABIA SAUDITE',
-                style: vt(11, 800, color: c.accent, ls: .08, height: 1.2),
               ),
-            ),
-            for (final item in umrahCities) tile(item),
-            const PopupMenuDivider(height: 10),
-            PopupMenuItem<City>(
-              enabled: false,
-              height: 28,
-              child: Text(
-                'KOSOVË · TAKVIMI I BIK',
-                style: vt(11, 750, color: c.muted, ls: .08, height: 1.2),
-              ),
-            ),
-            for (final item in kosovoCities) tile(item),
-          ];
-        },
-        child: onSky
-            ? Glass(radius: 999, fill: Colors.transparent, border: Colors.transparent, blur: 14, child: pill)
-            : pill,
+              if (on) SvgIcon(VIcon.check, size: 19, color: c.accent),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return GlassSheet(
+      title: 'Qyteti',
+      child: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(12, 0, 12, 14 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          heading('KOSOVË · TAKVIMI I BIK', const Color(0x9EFFFFFF)),
+          for (final item in cities)
+            if (!item.isUmrah) tile(item),
+          heading('UMRE · ARABIA SAUDITE', const Color(0xFFFFE6A8)),
+          for (final item in cities)
+            if (item.isUmrah) tile(item),
+        ],
       ),
     );
   }
@@ -361,6 +368,94 @@ class Brand extends StatelessWidget {
       ],
     );
   }
+}
+
+// ---------- Sheets ----------
+
+/// Opens a sheet over whatever is on the screen: the settings, Muhasebe, the Umrah guide, the Sun and the Moon. They
+/// all come up the same way, on the same glass.
+Future<T?> showGlassSheet<T>(BuildContext context, WidgetBuilder builder) {
+  Haptics.light();
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: const Color(0x66040815),
+    constraints: const BoxConstraints(maxWidth: 560),
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 380),
+            reverseDuration: Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          ),
+    builder: builder,
+  );
+}
+
+/// A sheet: the frosted glass, the handle, its name and the way to close it, and [child] under them.
+class GlassSheet extends StatelessWidget {
+  const GlassSheet({super.key, required this.title, this.subtitle, required this.child, this.fill = false});
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  /// [child] takes all the height there is (a sheet that is dragged); otherwise the sheet is as tall as it needs.
+  final bool fill;
+
+  @override
+  Widget build(BuildContext context) => FrostedGlass(
+    top: true,
+    tint: const Color(0xB80B1124),
+    child: Column(
+      mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 10),
+        const SheetHandle(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(title, style: vt(20, 850, color: _white, ls: -.01, height: 1.25)),
+                    ),
+                    if (subtitle != null)
+                      Text(subtitle!, style: vt(12.5, 550, color: const Color(0x9EFFFFFF), height: 1.35)),
+                  ],
+                ),
+              ),
+              RoundIconButton(icon: VIcon.close, label: 'Mbyll', onSky: true, onTap: () => Navigator.of(context).pop()),
+            ],
+          ),
+        ),
+        fill ? Expanded(child: child) : Flexible(child: child),
+      ],
+    ),
+  );
+}
+
+/// The short bar at the top of a sheet that is swiped.
+class SheetHandle extends StatelessWidget {
+  const SheetHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 40,
+      height: 4.5,
+      decoration: BoxDecoration(color: const Color(0x59FFFFFF), borderRadius: BorderRadius.circular(Shape.pill)),
+    ),
+  );
 }
 
 // ---------- Motion ----------

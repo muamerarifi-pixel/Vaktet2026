@@ -1,21 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../state/app_controller.dart';
 import 'dhikr.dart';
 import 'glass.dart';
-import 'svg_icon.dart';
+import 'haptics.dart';
 import 'text.dart';
 import 'widgets.dart';
 
 class _UmrahStep {
-  const _UmrahStep({
-    required this.id,
-    required this.title,
-    required this.detail,
-    this.launchMode,
-    this.launchLabel,
-  });
+  const _UmrahStep({required this.id, required this.title, required this.detail, this.launchMode, this.launchLabel});
 
   final String id;
   final String title;
@@ -94,15 +87,14 @@ const List<_UmrahDua> _umrahDuas = [
     title: 'Telbija',
     context: 'Nga Mikati deri në fillim të Tavafit',
     arabic: 'لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ، لَبَّيْكَ لَا شَرِيكَ لَكَ لَبَّيْكَ، إِنَّ الْحَمْدَ وَالنِّعْمَةَ لَكَ وَالْمُلْكَ، لَا شَرِيكَ لَكَ',
-    translit:
-        'LebbejkAllahumme lebbejk, lebbejke la sherike leke lebbejk. Innel-hamde ven-ni\'mete leke vel-mulk, la sherike lek.',
-    meaning:
-        'Të përgjigjem o Allah, të përgjigjem! Ti nuk ke ortak, të përgjigjem! Vërtet falënderimi, mirësia dhe sundimi të takojnë vetëm Ty, Ti nuk ke ortak.',
+    translit: 'LebbejkAllahumme lebbejk, lebbejke la sherike leke lebbejk. Innel-hamde ven-ni\'mete leke vel-mulk, la sherike lek.',
+    meaning: 'Të përgjigjem o Allah, të përgjigjem! Ti nuk ke ortak, të përgjigjem! Vërtet falënderimi, mirësia dhe sundimi të takojnë vetëm Ty, Ti nuk ke ortak.',
   ),
   _UmrahDua(
     title: 'Hyrja në Xhami',
     context: 'Me këmbën e djathtë',
-    arabic: 'بِسْمِ اللَّهِ، وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ',
+    arabic:
+        'بِسْمِ اللَّهِ، وَالصَّلَاةُ وَالسَّلَامُ عَلَى رَسُولِ اللَّهِ، اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ',
     translit: 'Bismil-lah, ves-salatu ves-selamu ala Resulil-lah. Allahummeftah li ebvabe rahmetik.',
     meaning: 'Me emrin e Allahut, salavatet dhe selamet qofshin mbi të Dërguarin e Allahut. O Allah, m\'i hap dyert e mëshirës Sate.',
   ),
@@ -137,12 +129,9 @@ const List<_UmrahDua> _umrahDuas = [
   _UmrahDua(
     title: 'Dhikri mbi Safa dhe Merve',
     context: 'Me fytyrë nga Qabja, 3 herë + dua personale',
-    arabic:
-        'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ، أَنْجَزَ وَعْدَهُ، وَنَصَرَ عَبْدَهُ، وَهَزَمَ الْأَحْزَابَ وَحْدَهُ',
-    translit:
-        'La ilahe il-lAllahu vahdehu la sherike leh, lehul-mulku ve lehul-hamdu ve huve ala kul-li shej\'in kadir. La ilahe il-lAllahu vahdeh, enxheze va\'deh, ve nesare abdeh, ve hezemel-ahzabe vahdeh.',
-    meaning:
-        'Nuk ka të adhuruar tjetër me të drejtë përveç Allahut Një, i Cili nuk ka ortak; Atij i takon sundimi dhe falënderimi dhe Ai është i Plotfuqishëm mbi çdo gjë. Ai e përmbushi premtimin e Tij, e ndihmoi robin e Tij dhe i mposhti i Vetëm aleatët.',
+    arabic: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ، أَنْجَزَ وَعْدَهُ، وَنَصَرَ عَبْدَهُ، وَهَزَمَ الْأَحْزَابَ وَحْدَهُ',
+    translit: 'La ilahe il-lAllahu vahdehu la sherike leh, lehul-mulku ve lehul-hamdu ve huve ala kul-li shej\'in kadir. La ilahe il-lAllahu vahdeh, enxheze va\'deh, ve nesare abdeh, ve hezemel-ahzabe vahdeh.',
+    meaning: 'Nuk ka të adhuruar tjetër me të drejtë përveç Allahut Një, i Cili nuk ka ortak; Atij i takon sundimi dhe falënderimi dhe Ai është i Plotfuqishëm mbi çdo gjë. Ai e përmbushi premtimin e Tij, e ndihmoi robin e Tij dhe i mposhti i Vetëm aleatët.',
   ),
   _UmrahDua(
     title: 'Selami në Xhaminë e Profetit ﷺ',
@@ -155,14 +144,7 @@ const List<_UmrahDua> _umrahDuas = [
 
 /// Opens the offline Umrah Guide & Duas frosted modal sheet.
 void showUmrahGuide(BuildContext context, AppController controller) {
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: const Color(0x8A000000),
-    builder: (_) => _UmrahGuideSheet(controller: controller),
-  );
+  showGlassSheet<void>(context, (_) => _UmrahGuideSheet(controller: controller));
 }
 
 enum _UmrahTab { steps, duas }
@@ -194,49 +176,12 @@ class _UmrahGuideSheetState extends State<_UmrahGuideSheet> {
           listenable: c.settingsVersion,
           builder: (context, _) {
             final done = c.umrahStepsDone;
-            return FrostedGlass(
-              radius: 28,
-              sigma: 22,
-              tint: const Color(0xCC0D1322),
+            return GlassSheet(
+              title: 'Udhëzuesi i Umres',
+              subtitle: 'Punon 100% pa internet · Mekë & Medinë',
+              fill: true,
               child: Column(
                 children: [
-                  const SizedBox(height: 10),
-                  Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0x40FFFFFF),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 16, 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Udhëzuesi i Umres',
-                                style: vt(19, 850, color: Colors.white, height: 1.25),
-                              ),
-                              Text(
-                                'Punon 100% pa internet · Mekë & Medinë',
-                                style: vt(12.5, 550, color: const Color(0x9EFFFFFF), height: 1.3),
-                              ),
-                            ],
-                          ),
-                        ),
-                        RoundIconButton(
-                          icon: VIcon.close,
-                          label: 'Mbyll',
-                          onSky: true,
-                          onTap: () => Navigator.of(context).pop(),
-                        ),
-                      ],
-                    ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                     child: Row(
@@ -270,13 +215,13 @@ class _UmrahGuideSheetState extends State<_UmrahGuideSheet> {
                               step: step,
                               checked: done.contains(step.id),
                               onToggle: () {
-                                if (c.on(Feature.haptics)) HapticFeedback.selectionClick();
+                                Haptics.tick();
                                 c.toggleUmrahStep(step.id);
                               },
                               onLaunchMode: step.launchMode == null
                                   ? null
                                   : () {
-                                      if (c.on(Feature.haptics)) HapticFeedback.lightImpact();
+                                      Haptics.light();
                                       c.setDhikrMode(step.launchMode!);
                                       Navigator.of(context).pop();
                                     },
@@ -289,7 +234,7 @@ class _UmrahGuideSheetState extends State<_UmrahGuideSheet> {
                                 onSky: true,
                                 fontSize: 13,
                                 onTap: () {
-                                  if (c.on(Feature.haptics)) HapticFeedback.selectionClick();
+                                  Haptics.tick();
                                   c.resetUmrahSteps();
                                 },
                               ),
@@ -329,7 +274,7 @@ class _TabPill extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? const Color(0x30F5D27E) : const Color(0x16FFFFFF),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(Shape.inner),
           border: Border.all(color: selected ? const Color(0x99F5D27E) : const Color(0x28FFFFFF)),
         ),
         child: Text(
@@ -347,12 +292,7 @@ class _TabPill extends StatelessWidget {
 }
 
 class _StepCard extends StatelessWidget {
-  const _StepCard({
-    required this.step,
-    required this.checked,
-    required this.onToggle,
-    this.onLaunchMode,
-  });
+  const _StepCard({required this.step, required this.checked, required this.onToggle, this.onLaunchMode});
 
   final _UmrahStep step;
   final bool checked;
@@ -365,7 +305,7 @@ class _StepCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: checked ? const Color(0x18F5D27E) : const Color(0x14FFFFFF),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Shape.inner),
         border: Border.all(color: checked ? const Color(0x66F5D27E) : const Color(0x22FFFFFF)),
       ),
       child: Column(
@@ -393,9 +333,7 @@ class _StepCard extends StatelessWidget {
                         width: 1.5,
                       ),
                     ),
-                    child: checked
-                        ? const Icon(Icons.check_rounded, size: 14, color: Color(0xFF101624))
-                        : null,
+                    child: checked ? const Icon(Icons.check_rounded, size: 14, color: Color(0xFF101624)) : null,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -404,12 +342,7 @@ class _StepCard extends StatelessWidget {
                       children: [
                         Text(
                           step.title,
-                          style: vt(
-                            14.5,
-                            780,
-                            color: checked ? const Color(0xFFFFE6A8) : Colors.white,
-                            height: 1.3,
-                          ),
+                          style: vt(14.5, 780, color: checked ? const Color(0xFFFFE6A8) : Colors.white, height: 1.3),
                         ),
                         const SizedBox(height: 3),
                         Text(
@@ -443,10 +376,7 @@ class _StepCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: const Color(0x66F5D27E)),
                     ),
-                    child: Text(
-                      step.launchLabel!,
-                      style: vt(12, 750, color: const Color(0xFFFFE6A8), height: 1.25),
-                    ),
+                    child: Text(step.launchLabel!, style: vt(12, 750, color: const Color(0xFFFFE6A8), height: 1.25)),
                   ),
                 ),
               ),
@@ -469,7 +399,7 @@ class _DuaCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
       decoration: BoxDecoration(
         color: const Color(0x14FFFFFF),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(Shape.card),
         border: Border.all(color: const Color(0x24FFFFFF)),
       ),
       child: Column(
@@ -490,24 +420,13 @@ class _DuaCard extends StatelessWidget {
             child: Text(
               dua.arabic,
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontSize: 21,
-                height: 1.7,
-                fontWeight: FontWeight.w500,
-                color: Colors.white,
-              ),
+              style: const TextStyle(fontSize: 21, height: 1.7, fontWeight: FontWeight.w500, color: Colors.white),
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            dua.translit,
-            style: vt(13.5, 650, color: const Color(0xEBFFFFFF), height: 1.45),
-          ),
+          Text(dua.translit, style: vt(13.5, 650, color: const Color(0xEBFFFFFF), height: 1.45)),
           const SizedBox(height: 4),
-          Text(
-            dua.meaning,
-            style: vt(12.5, 500, color: const Color(0xA6FFFFFF), height: 1.4),
-          ),
+          Text(dua.meaning, style: vt(12.5, 500, color: const Color(0xA6FFFFFF), height: 1.4)),
         ],
       ),
     );

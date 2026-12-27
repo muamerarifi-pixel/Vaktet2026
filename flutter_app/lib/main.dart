@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'src/app.dart';
 import 'src/state/app_controller.dart';
+import 'src/ui/shaders.dart';
 
 /// For testing only: `--dart-define=VAKTET_NOW=2026-10-03T16:38:00Z` starts the app's clock at that instant.
 int Function()? _testClock() {
@@ -21,7 +22,10 @@ Future<void> main() async {
   if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
+  // the sky's programs, ready for the first frame (a slow phone doesn't wait for them: they come in a moment later)
+  final programs = SkyShaders.load().timeout(const Duration(milliseconds: 600), onTimeout: () {});
   final prefs = await SharedPreferences.getInstance();
+  await programs;
   runApp(
     VaktetApp(
       controller: AppController(prefs: prefs, clock: _testClock()),

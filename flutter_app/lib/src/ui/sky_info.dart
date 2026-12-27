@@ -6,25 +6,13 @@ import '../logic/prayer.dart';
 import '../logic/sky_scene.dart';
 import '../logic/sun_moon.dart';
 import 'colors.dart';
-import 'svg_icon.dart';
+import 'glass.dart';
 import 'text.dart';
 import 'widgets.dart';
 
 /// More about the Sun or the Moon, opened by a tap on the note beside it in the sky.
 Future<void> showSkyInfo(BuildContext context, {required bool sun, required TodayModel model, required int now}) {
-  return showDialog<void>(
-    context: context,
-    barrierColor: const Color(0x73080E0C),
-    builder: (_) => Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: _SkyInfo(sun: sun, model: model, now: now),
-      ),
-    ),
-  );
+  return showGlassSheet<void>(context, (_) => _SkyInfo(sun: sun, model: model, now: now));
 }
 
 String _duration(int ms) {
@@ -89,39 +77,16 @@ class _SkyInfo extends StatelessWidget {
       note = 'Ditën hëna duket e zbehtë; natën shkëlqen dhe ndriçon qiellin.';
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: const BorderRadius.all(Radius.circular(22)),
-        border: Border.all(color: colors.line),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: colors.dark ? .8 : .14),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-            spreadRadius: -12,
-          ),
-        ],
-      ),
+    return GlassSheet(
+      title: title,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 22 + MediaQuery.paddingOf(context).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(title, style: vt(19, 850, color: colors.ink)),
-                ),
-                RoundIconButton(icon: VIcon.close, label: 'Mbyll', onTap: () => Navigator.of(context).pop()),
-              ],
-            ),
-            const SizedBox(height: 4),
             Text(headline, style: vt(16, 750, color: colors.accent, height: 1.3)),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             for (final r in rows)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 7),
@@ -130,12 +95,12 @@ class _SkyInfo extends StatelessWidget {
                   children: [
                     Expanded(
                       flex: 4,
-                      child: Text(r.$1, style: vt(13.5, 600, color: colors.muted, height: 1.35)),
+                      child: Text(r.$1, style: vt(13.5, 600, color: const Color(0xA8FFFFFF), height: 1.35)),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       flex: 6,
-                      child: Text(r.$2, style: vt(14, 700, color: colors.ink, height: 1.35)),
+                      child: Text(r.$2, style: vt(14, 700, color: const Color(0xFFFFFFFF), height: 1.35)),
                     ),
                   ],
                 ),
@@ -144,10 +109,11 @@ class _SkyInfo extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: colors.accentSoft,
-                borderRadius: const BorderRadius.all(Radius.circular(14)),
+                color: const Color(0x14FFFFFF),
+                borderRadius: BorderRadius.circular(Shape.inner),
+                border: Border.all(color: const Color(0x1FFFFFFF)),
               ),
-              child: Text(note, style: vt(13, 600, color: colors.ink, height: 1.45)),
+              child: Text(note, style: vt(13, 600, color: const Color(0xEBFFFFFF), height: 1.45)),
             ),
           ],
         ),

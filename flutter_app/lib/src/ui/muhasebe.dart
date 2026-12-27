@@ -11,6 +11,7 @@ import '../state/muhasebe_store.dart';
 import '../state/notification_service.dart';
 import 'colors.dart';
 import 'glass.dart';
+import 'haptics.dart';
 import 'muhasebe_windows.dart';
 import 'settings.dart';
 import 'svg_icon.dart';
@@ -29,16 +30,7 @@ final GlobalKey<_MuhasebeSheetState> _sheet = GlobalKey();
 /// Opens Muhasebe over the sky, on the day the account is about now. Only one at a time.
 Future<void> showMuhasebe(BuildContext context, AppController controller) async {
   if (_sheet.currentState != null) return;
-  if (controller.on(Feature.haptics)) HapticFeedback.lightImpact();
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: const Color(0x8A000000),
-    constraints: const BoxConstraints(maxWidth: 560),
-    builder: (_) => _MuhasebeSheet(key: _sheet, controller: controller),
-  );
+  await showGlassSheet<void>(context, (_) => _MuhasebeSheet(key: _sheet, controller: controller));
 }
 
 /// On the sky from Jacia until Imsaku, while the day is not closed: its five windows, and the way in.
@@ -56,11 +48,8 @@ class MuhasebeCard extends StatelessWidget {
       onTap: () => showMuhasebe(context, controller),
       label: 'Muhasebe, një minutë para gjumit',
       child: Glass(
-        radius: 18,
-        blur: 12,
-        fill: const Color(0x1FFFFFFF),
-        border: const Color(0x38FFFFFF),
-        padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+        radius: Shape.card,
+        padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -175,7 +164,7 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
   }
 
   void _haptic() {
-    if (c.on(Feature.haptics)) HapticFeedback.selectionClick();
+    Haptics.tick();
   }
 
   void _tell(String text) {
@@ -224,41 +213,17 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
         expand: false,
         builder: (context, scroll) => ListenableBuilder(
           listenable: store,
-          builder: (context, _) => FrostedGlass(
-            radius: 28,
-            sigma: 22,
-            tint: const Color(0xCC0D1322),
+          builder: (context, _) => GlassSheet(
+            title: 'Muhasebe',
+            fill: true,
             child: Stack(
               children: [
                 Column(
                   children: [
-                    const SizedBox(height: 10),
-                    Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(color: const Color(0x40FFFFFF), borderRadius: BorderRadius.circular(99)),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 16, 10),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text('Muhasebe', style: vt(19, 850, color: _white, height: 1.25)),
-                            ),
-                          ),
-                          RoundIconButton(
-                            icon: VIcon.close,
-                            label: 'Mbyll',
-                            onSky: true,
-                            onTap: () => Navigator.of(context).pop(),
-                          ),
-                        ],
-                      ),
-                    ),
                     if (_locked)
-                      Expanded(child: _Lock(store: store, onOpen: () => setState(() => _locked = false), onErase: _erased))
+                      Expanded(
+                        child: _Lock(store: store, onOpen: () => setState(() => _locked = false), onErase: _erased),
+                      )
                     else ...[
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -301,7 +266,7 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                         decoration: BoxDecoration(
                           color: const Color(0xF2F1F3F8),
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(Shape.inner),
                         ),
                         child: Text(_note!, style: vt(14, 700, color: const Color(0xFF131A2B), height: 1.35)),
                       ),
@@ -362,7 +327,12 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
         Center(
           child: Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: PillButton(label: 'Kthehu te sot', onSky: true, fontSize: 13, onTap: () => setState(() => _show(now))),
+            child: PillButton(
+              label: 'Kthehu te sot',
+              onSky: true,
+              fontSize: 13,
+              onTap: () => setState(() => _show(now)),
+            ),
           ),
         ),
       const SizedBox(height: 14),
@@ -424,7 +394,7 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
     decoration: BoxDecoration(
       color: _panel,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(Shape.card),
       border: Border.all(color: _edge),
     ),
     child: Column(
@@ -463,7 +433,7 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
     decoration: BoxDecoration(
       color: _panel,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(Shape.card),
       border: Border.all(color: _edge),
     ),
     child: Column(
@@ -500,7 +470,7 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
       _tell('Shëno të paktën një namaz para se ta mbyllësh ditën.');
       return;
     }
-    if (c.on(Feature.haptics)) HapticFeedback.mediumImpact();
+    Haptics.medium();
     store.close(_day, DateTime.now().millisecondsSinceEpoch);
     setState(() => _asked = null);
   }
@@ -514,7 +484,7 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         decoration: BoxDecoration(
           color: _panel,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(Shape.card),
           border: Border.all(color: _edge),
         ),
         child: Column(
@@ -561,16 +531,23 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
       final fast = id == fasting;
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x1FFFFFFF)))),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0x1FFFFFFF))),
+        ),
         child: Row(
           children: [
             SizedBox(
               width: 32,
               child: fard == null
                   ? SvgIcon(muhasebeIcon, size: 20, color: _dim)
-                  : Align(alignment: Alignment.centerLeft, child: SkyWindow(fard: fard, mark: Mark.onTime, width: 20)),
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: SkyWindow(fard: fard, mark: Mark.onTime, width: 20),
+                    ),
             ),
-            Expanded(child: Text(title, style: vt(16, 750, color: _white, height: 1.35))),
+            Expanded(
+              child: Text(title, style: vt(16, 750, color: _white, height: 1.35)),
+            ),
             Tap(
               onTap: () => _askCount(id, title),
               label: '$title: $n. Ndrysho numrin',
@@ -670,9 +647,17 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
       });
     }
     final most = weak.values.reduce((a, b) => a > b ? a : b);
-    final weakest = [for (final f in Fard.values) if (most > 0 && weak[f] == most) f.low];
-    final names = weakest.length < 2 ? weakest.join() : '${weakest.sublist(0, weakest.length - 1).join(', ')} dhe ${weakest.last}';
-    final thanks = [for (final (day, log) in kept.reversed) if (log.good.trim().isNotEmpty) (day, log.good.trim())];
+    final weakest = [
+      for (final f in Fard.values)
+        if (most > 0 && weak[f] == most) f.low,
+    ];
+    final names = weakest.length < 2
+        ? weakest.join()
+        : '${weakest.sublist(0, weakest.length - 1).join(', ')} dhe ${weakest.last}';
+    final thanks = [
+      for (final (day, log) in kept.reversed)
+        if (log.good.trim().isNotEmpty) (day, log.good.trim()),
+    ];
 
     Widget cell(int i) {
       final d = i - lead + 1;
@@ -706,8 +691,17 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  FittedBox(fit: BoxFit.scaleDown, child: Text('$d', style: vt(12.5, 700, color: _white, height: 1.15))),
-                  if (log.hasNotes) Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: DayBars(log: log))),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('$d', style: vt(12.5, 700, color: _white, height: 1.15)),
+                  ),
+                  if (log.hasNotes)
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: DayBars(log: log),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -721,7 +715,11 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
         children: [
           StepButton(next: false, label: 'Muaji i mëparshëm', onSky: true, onTap: () => step(-1)),
           Expanded(
-            child: Text(monthTitle(y, m), textAlign: TextAlign.center, style: vt(17, 800, color: _white, height: 1.3)),
+            child: Text(
+              monthTitle(y, m),
+              textAlign: TextAlign.center,
+              style: vt(17, 800, color: _white, height: 1.3),
+            ),
           ),
           Opacity(
             opacity: isLast ? 0 : 1,
@@ -740,7 +738,11 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
         children: [
           for (final w in const [1, 2, 3, 4, 5, 6, 0])
             Expanded(
-              child: Text(weekdayShort[w], textAlign: TextAlign.center, style: vt(12, 700, color: _dim, height: 1.4)),
+              child: Text(
+                weekdayShort[w],
+                textAlign: TextAlign.center,
+                style: vt(12, 700, color: _dim, height: 1.4),
+              ),
             ),
         ],
       ),
@@ -751,7 +753,9 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
           child: Row(
             children: [
               for (var i = r * 7; i < r * 7 + 7; i++)
-                Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: cell(i))),
+                Expanded(
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: cell(i)),
+                ),
             ],
           ),
         ),
@@ -795,7 +799,10 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
             style: vt(14, 550, color: _soft, height: 1.45),
           )
         else if (counts[Mark.onTime]! > 0)
-          Text('Të gjitha namazet e shënuara janë falur në kohë. Elhamdulilah.', style: vt(14, 550, color: _soft, height: 1.45)),
+          Text(
+            'Të gjitha namazet e shënuara janë falur në kohë. Elhamdulilah.',
+            style: vt(14, 550, color: _soft, height: 1.45),
+          ),
         const SizedBox(height: 8),
         for (final d in store.data.deeds)
           _DeedBar(text: d.text, count: kept.where((k) => k.$2.deeds.contains(d.id)).length, of: kept.length),
@@ -821,7 +828,9 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
 
   List<Widget> _more(BuildContext context) {
     final data = store.data;
-    final copy = data.lastCopy == null ? null : Day.fromUtcMs(data.lastCopy! + kosovoOffsetAt(data.lastCopy!) * msPerMinute);
+    final copy = data.lastCopy == null
+        ? null
+        : Day.fromUtcMs(data.lastCopy! + kosovoOffsetAt(data.lastCopy!) * msPerMinute);
     return [
       if (NotificationService.isSupported) ...[
         const _Heading('Kujtesa pas jacisë', first: true),
@@ -860,7 +869,9 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
       for (final d in data.deeds)
         Row(
           children: [
-            Expanded(child: Text(d.text, style: vt(14.5, 650, color: _white, height: 1.4))),
+            Expanded(
+              child: Text(d.text, style: vt(14.5, 650, color: _white, height: 1.4)),
+            ),
             _Link(label: 'Hiqe', semantics: 'Hiqe: ${d.text}', onTap: () => store.removeDeed(d.id)),
           ],
         ),
@@ -877,7 +888,10 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(width: 84, child: _Choice(label: 'Shto', on: false, onTap: _addDeed)),
+          SizedBox(
+            width: 84,
+            child: _Choice(label: 'Shto', on: false, onTap: _addDeed),
+          ),
         ],
       ),
       if (NotificationService.isSupported) ...[
@@ -982,11 +996,14 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
       return;
     }
     final keys = copy.days.keys.toList()..sort();
-    final until = keys.isEmpty ? '' : ', deri më ${int.parse(keys.last.substring(8))} ${monthNames[int.parse(keys.last.substring(5, 7)) - 1]}';
+    final until = keys.isEmpty
+        ? ''
+        : ', deri më ${int.parse(keys.last.substring(8))} ${monthNames[int.parse(keys.last.substring(5, 7)) - 1]}';
     final yes = await _confirm(
       context,
       title: 'Ta rikthej këtë kopje?',
-      text: 'Kopja ka ${keys.length} ditë të shënuara$until. Ajo i zëvendëson ${store.data.days.length} ditët që ke tani këtu.',
+      text:
+          'Kopja ka ${keys.length} ditë të shënuara$until. Ajo i zëvendëson ${store.data.days.length} ditët që ke tani këtu.',
       yes: 'Riktheje',
     );
     if (!yes || !mounted) return;
@@ -1014,7 +1031,10 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(top: first ? 2 : 24, bottom: 8),
-    child: Semantics(header: true, child: Text(text, style: vt(16, 820, color: _white, height: 1.35))),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: vt(16, 820, color: _white, height: 1.35)),
+    ),
   );
 }
 
@@ -1037,7 +1057,7 @@ class _Choice extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: on ? const Color(0xEBFFFFFF) : const Color(0x1AFFFFFF),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(Shape.inner),
         border: Border.all(color: on ? _white : const Color(0x38FFFFFF)),
       ),
       child: FittedBox(
@@ -1066,7 +1086,7 @@ class _WideButton extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 52),
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(color: const Color(0xF2FFFFFF), borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(color: const Color(0xF2FFFFFF), borderRadius: BorderRadius.circular(Shape.card)),
       child: Text(label, style: vt(16, 820, color: const Color(0xFF131A2B), height: 1.3)),
     ),
   );
@@ -1091,10 +1111,12 @@ class _Link extends StatelessWidget {
         widthFactor: 1,
         child: Text(
           label,
-          style: vt(14, 700, color: color, height: 1.35).copyWith(
-            decoration: TextDecoration.underline,
-            decorationColor: color.withValues(alpha: .45),
-          ),
+          style: vt(
+            14,
+            700,
+            color: color,
+            height: 1.35,
+          ).copyWith(decoration: TextDecoration.underline, decorationColor: color.withValues(alpha: .45)),
         ),
       ),
     ),
@@ -1122,7 +1144,9 @@ class _DeedRow extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x1FFFFFFF)))),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: Color(0x1FFFFFFF))),
+          ),
           child: Row(
             children: [
               AnimatedContainer(
@@ -1138,7 +1162,9 @@ class _DeedRow extends StatelessWidget {
                 child: done ? SvgIcon(VIcon.check, size: 15, color: const Color(0xFF07130F)) : null,
               ),
               const SizedBox(width: 13),
-              Expanded(child: Text(text, style: vt(15, 650, color: _white, height: 1.35))),
+              Expanded(
+                child: Text(text, style: vt(15, 650, color: _white, height: 1.35)),
+              ),
             ],
           ),
         ),
@@ -1162,7 +1188,9 @@ class _DeedBar extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Text(text, style: vt(13.5, 650, color: _white, height: 1.35))),
+            Expanded(
+              child: Text(text, style: vt(13.5, 650, color: _white, height: 1.35)),
+            ),
             const SizedBox(width: 12),
             Text('$count nga $of ditë', style: vt(12.5, 600, color: _dim, height: 1.4)),
           ],
@@ -1224,8 +1252,10 @@ class _Writing extends StatelessWidget {
 }
 
 InputDecoration _field(String hint) {
-  OutlineInputBorder border(Color color, [double width = 1]) =>
-      OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: color, width: width));
+  OutlineInputBorder border(Color color, [double width = 1]) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(Shape.inner),
+    borderSide: BorderSide(color: color, width: width),
+  );
   return InputDecoration(
     hintText: hint,
     hintStyle: vt(15, 500, color: const Color(0x8CFFFFFF), height: 1.45),
@@ -1293,11 +1323,24 @@ class _LockState extends State<_Lock> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Shkruaj PIN-in', textAlign: TextAlign.center, style: vt(16, 800, color: _white)),
+        Text(
+          'Shkruaj PIN-in',
+          textAlign: TextAlign.center,
+          style: vt(16, 800, color: _white),
+        ),
         const SizedBox(height: 12),
-        Center(child: SizedBox(width: 190, child: _PinField(controller: _pin, onChanged: _try))),
+        Center(
+          child: SizedBox(
+            width: 190,
+            child: _PinField(controller: _pin, onChanged: _try),
+          ),
+        ),
         const SizedBox(height: 10),
-        Text(_error, textAlign: TextAlign.center, style: vt(13.5, 650, color: _warn, height: 1.4)),
+        Text(
+          _error,
+          textAlign: TextAlign.center,
+          style: vt(13.5, 650, color: _warn, height: 1.4),
+        ),
         Center(
           child: _Link(
             label: 'Kam harruar PIN-in',
@@ -1347,7 +1390,14 @@ class _PinField extends StatelessWidget {
 // ---------- Dialogs ----------
 
 class _Card extends StatelessWidget {
-  const _Card({required this.title, this.text, this.child, required this.yes, required this.onYes, this.danger = false});
+  const _Card({
+    required this.title,
+    this.text,
+    this.child,
+    required this.yes,
+    required this.onYes,
+    this.danger = false,
+  });
 
   final String title;
   final String? text;
@@ -1362,7 +1412,7 @@ class _Card extends StatelessWidget {
     surfaceTintColor: Colors.transparent,
     insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(Shape.card),
       side: const BorderSide(color: Color(0x40FFFFFF)),
     ),
     child: ConstrainedBox(
@@ -1382,9 +1432,13 @@ class _Card extends StatelessWidget {
             const SizedBox(height: 18),
             Row(
               children: [
-                Expanded(child: _Choice(label: 'Anulo', on: false, onTap: () => Navigator.of(context).pop())),
+                Expanded(
+                  child: _Choice(label: 'Anulo', on: false, onTap: () => Navigator.of(context).pop()),
+                ),
                 const SizedBox(width: 8),
-                Expanded(child: _Choice(label: yes, on: !danger, onTap: onYes)),
+                Expanded(
+                  child: _Choice(label: yes, on: !danger, onTap: onYes),
+                ),
               ],
             ),
           ],
