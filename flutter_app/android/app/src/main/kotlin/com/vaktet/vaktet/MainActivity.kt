@@ -7,8 +7,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.Display
+import android.view.Surface
+import android.view.SurfaceHolder
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -89,6 +94,7 @@ class MainActivity : FlutterActivity() {
                         PrayerNotifications.showNotification(this, 99999, title, body)
                         result.success(true)
                     }
+                    "screen" -> result.success(screenState())
                     "updateWidget" -> {
                         @Suppress("UNCHECKED_CAST")
                         val items = call.argument<List<Map<String, Any>>>("items") ?: emptyList()
@@ -196,22 +202,89 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Asks for the screen's fastest refresh rate (90, 120 Hz …) at its current resolution. Without it, many
-     * phones keep an app like this one at 60 Hz, and the sky and the swipes move in half the steps the screen
-     * could show. A phone its owner has set to a fixed 60 Hz offers only that, so nothing changes there.
+     * Asks for the screen's fastest refresh rate at its current resolution, and asks for it steadily: a screen that
+     * slows down while little moves has to speed up again just as a finger starts to swipe, and skips pictures there.
+     *
+     * The owner may have set a limit of their own (96 Hz on a 120 Hz screen). Asking for more than it allows, the
+     * phone wavers between the rates it can give, so the fastest within the limit is asked for.
      */
     private fun preferFastestRefresh() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         val screen = currentScreen() ?: return
         val current = screen.mode
+        val same =
+            screen.supportedModes.filter {
+                it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+            }
+        val limit = refreshLimit()
         val fastest =
-            screen.supportedModes
-                .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            // a limit between two of the screen's rates says nothing about which one to ask for
+            same.filter { limit > 0f && it.refreshRate <= limit + 1f && it.refreshRate >= limit * .9f }
+                .ifEmpty { same }
                 .maxByOrNull { it.refreshRate } ?: return
+        askedRate = fastest.refreshRate
         val params = window.attributes
-        if (params.preferredDisplayModeId == fastest.modeId) return
-        params.preferredDisplayModeId = fastest.modeId
-        window.attributes = params
+        if (params.preferredDisplayModeId != fastest.modeId) {
+            params.preferredDisplayModeId = fastest.modeId
+            window.attributes = params
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.isFrameRatePowerSavingsBalanced = false
+        }
+        steadyRate(skySurface)
+    }
+
+    private var askedRate = 0f
+    private var skySurface: Surface? = null
+
+    /** The highest rate set by the phone's owner, or 0 when there is none or the phone doesn't say. */
+    private fun refreshLimit(): Float =
+        try {
+            Settings.System.getFloat(contentResolver, "peak_refresh_rate", 0f).takeIf { it >= 30f && it.isFinite() } ?: 0f
+        } catch (_: Exception) {
+            0f
+        }
+
+    private fun steadyRate(surface: Surface?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || surface == null || !surface.isValid || askedRate <= 0f) return
+        try {
+            surface.setFrameRate(askedRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        } catch (_: Exception) {
+            // only a wish: without it the app is drawn at the rate the phone picks
+        }
+    }
+
+    override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
+        super.onFlutterSurfaceViewCreated(flutterSurfaceView)
+        flutterSurfaceView.holder.addCallback(
+            object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    skySurface = holder.surface
+                    steadyRate(holder.surface)
+                }
+
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
+                    steadyRate(holder.surface)
+
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    skySurface = null
+                }
+            }
+        )
+    }
+
+    /** What the screen does now, for the smoothness report. */
+    private fun screenState(): Map<String, Any?> {
+        val screen = currentScreen()
+        val saver = (getSystemService(POWER_SERVICE) as? PowerManager)?.isPowerSaveMode
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
+        return mapOf(
+            "rate" to screen?.refreshRate?.toDouble(),
+            "asked" to askedRate.toDouble(),
+            "limit" to refreshLimit().toDouble(),
+            "saver" to saver,
+            "version" to version
+        )
     }
 
     @Suppress("DEPRECATION")

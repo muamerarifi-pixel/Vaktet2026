@@ -60,13 +60,7 @@ void main() {
       const dec10 = Day(2026, 12, 10);
       final mecca = cityById('meke');
       final noonUtc = DateTime.utc(2026, 12, 10, 9, 30).millisecondsSinceEpoch;
-      final model = computeToday(
-        now: noonUtc,
-        today: dec10,
-        selected: dec10,
-        city: mecca,
-        alarmOffset: 30,
-      );
+      final model = computeToday(now: noonUtc, today: dec10, selected: dec10, city: mecca, alarmOffset: 30);
       expect(model.scene.treeSnow, 0.0);
       expect(model.scene.treeLeaves, greaterThan(0.8));
     });
@@ -81,10 +75,8 @@ void main() {
           theme: ThemeData.dark().copyWith(extensions: const [VaktetColors.darkTheme]),
           home: Scaffold(
             body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => showUmrahGuide(context, c),
-                child: const Text('Open Umrah'),
-              ),
+              builder: (context) =>
+                  TextButton(onPressed: () => showUmrahGuide(context, c), child: const Text('Open Umrah')),
             ),
           ),
         ),

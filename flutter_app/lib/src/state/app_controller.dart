@@ -47,11 +47,7 @@ enum Feature {
     'Male në largësi e kodra me pyje në mjegull, në dritën e orës, dhe një liqen që i pasqyron.',
     true,
   ),
-  skyLife(
-    'Qiell i gjallë',
-    'Yjet vezullojnë, retë lundrojnë, kalojnë zogj e avionë.',
-    true,
-  ),
+  skyLife('Qiell i gjallë', 'Yjet vezullojnë, retë lundrojnë, kalojnë zogj e avionë.', true),
   hijri('Shfaq datën hixhri', 'Data hixhri nën datën e sotme dhe në muaj.', true),
   national('Ditët kombëtare të Kosovës', 'Festat zyrtare dhe ditët përkujtimore në ekranin kryesor.', true),
   islamic('Netët dhe ditët e mëdha islame', 'Kadri, Miraxhi, Berati, Bajramet, Ashura … në ekranin kryesor.', true),

@@ -100,10 +100,9 @@ void main() {
       expect(SkyClock.shared.running, isFalse);
     }
 
-    testWidgets('left alone, the sky moves calmly, and keeps the real time', (tester) async {
+    testWidgets('the sky moves with every refresh of the screen, and keeps the real time', (tester) async {
       final c = await open(tester);
       expect(SkyClock.shared.running, isTrue);
-      expect(SkyClock.shared.quick, isFalse);
       var beats = 0;
       void count() => beats++;
       SkyClock.shared.addListener(count);
@@ -113,12 +112,11 @@ void main() {
       }
       SkyClock.shared.removeListener(count);
       expect(SkyClock.shared.seconds - before, closeTo(1, .05));
-      // a quarter of a 120 Hz screen's refreshes
-      expect(beats, inInclusiveRange(28, 32));
+      expect(beats, 120);
       await close(tester, c);
     });
 
-    testWidgets('a finger on the water: rings, with every refresh of the screen until they are gone', (tester) async {
+    testWidgets('a finger on the water: rings, until they are gone', (tester) async {
       final c = await open(tester);
       const size = Size(390, 844);
       final at = Offset(300, Landscape.waterFor(size) + 24);
@@ -126,7 +124,6 @@ void main() {
       final finger = await tester.startGesture(at);
       await tester.pump(const Duration(milliseconds: 16));
       expect(Pond.shared.active, isTrue);
-      expect(SkyClock.shared.quick, isTrue);
       // drawn through the water it leaves more of them
       final one = Pond.shared.at(SkyClock.shared.seconds, Offset.zero, size).length;
       await finger.moveBy(const Offset(-60, 0));
@@ -136,7 +133,6 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(Pond.shared.active, isFalse);
-      expect(SkyClock.shared.quick, isFalse);
       expect(SkyClock.shared.running, isTrue);
       await close(tester, c);
     });

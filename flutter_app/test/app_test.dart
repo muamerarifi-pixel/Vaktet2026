@@ -504,7 +504,7 @@ void main() {
     final c = await _open(tester);
     await tester.tap(_label('Cilësimet'));
     await tester.pumpAndSettle();
-    expect(find.text('Veçoritë'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Veçoritë'), 200);
     expect(find.text('Lëvizja e qiellit'), findsNothing); // removed
     await tester.scrollUntilVisible(find.text('Sugjerime për namaze nafile'), 200);
     await tester.tap(find.text('Sugjerime për namaze nafile'));

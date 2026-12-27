@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -9,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../logic/prayer.dart';
 import '../logic/sun_moon.dart';
+import 'bakes.dart';
 import 'colors.dart';
 import 'glass.dart';
 import 'landscape.dart';
@@ -28,9 +28,10 @@ enum SkyMode {
 
 /// The clock of everything that moves on the sky: the drifting clouds, the twinkling stars, the water, the breeze.
 ///
-/// Left alone, the sky moves slowly, and the clock beats [_calm] times a second: the phone draws a quarter of the
-/// pictures a 120 Hz screen would ask for, and stays cool, so there is room for every touch to be smooth. While
-/// something answers a finger (a ring on the water, a shaken branch) it beats with every refresh of the screen.
+/// It beats with every refresh of the screen. Any other pace shows: thirty beats a second on a 96 Hz screen stand
+/// for three refreshes, then four, then three, and the water stutters; and a screen that has slowed down for a calm sky
+/// has to speed up again just as a finger starts to swipe, and skips a few pictures there. To keep a beat this light, all
+/// that is big stands still in pictures (see [StillSky] and [Bakes]).
 ///
 /// It runs while someone holds it, and its time stands still in between (the app out of sight), so nothing jumps
 /// when it starts again. There is one clock for the whole app.
@@ -39,18 +40,8 @@ class SkyClock extends ChangeNotifier {
 
   static final SkyClock shared = SkyClock._();
 
-  static const int _calm = 30;
-  static const Duration _beat = Duration(microseconds: 1000000 ~/ _calm);
-
-  /// Who holds it, and whether calmly.
-  final Map<Object, bool> _holders = {};
+  final Set<Object> _holders = {};
   late final Ticker _ticker = Ticker(_tick, debugLabel: 'SkyClock');
-  Timer? _timer;
-  final ChangeNotifier _ambient = ChangeNotifier();
-  Duration _lastAmbient = Duration.zero;
-
-  /// Beats at the calm pace always, for what is only looked at (stars, clouds, the breeze).
-  Listenable get ambient => _ambient;
 
   /// The time it ran before the current run, and in the current run.
   Duration _before = Duration.zero;
@@ -59,51 +50,33 @@ class SkyClock extends ChangeNotifier {
   /// The clock's own time: it only moves while the clock runs.
   double get seconds => (_before + _run).inMicroseconds / 1e6;
 
-  bool get running => _ticker.isActive || _timer != null;
+  bool get running => _ticker.isActive;
 
-  /// Whether it beats with the screen now.
-  bool get quick => _ticker.isActive;
+  bool isHeldBy(Object who) => _holders.contains(who);
 
-  bool isHeldBy(Object who) => _holders.containsKey(who);
-
-  /// Keeps the clock running until [who] lets go: at the screen's own pace, or [calm]ly.
-  void hold(Object who, {bool calm = false}) {
-    if (_holders[who] == calm) return;
-    _holders[who] = calm;
-    _set();
+  /// Keeps the clock running until [who] lets go.
+  void hold(Object who) {
+    if (_holders.add(who)) _set();
   }
 
   void release(Object who) {
-    if (!_holders.containsKey(who)) return;
-    _holders.remove(who);
-    _set();
+    if (_holders.remove(who)) _set();
   }
 
   void _set() {
-    final quick = _holders.values.any((calm) => !calm), calm = !quick && _holders.isNotEmpty;
-    if (quick == _ticker.isActive && calm == (_timer != null)) return;
-    _ticker.stop();
-    _timer?.cancel();
-    _timer = null;
-    _before += _run;
-    _run = Duration.zero;
-    _lastAmbient = Duration.zero;
-    if (quick) {
+    if (_holders.isNotEmpty == _ticker.isActive) return;
+    if (_ticker.isActive) {
+      _ticker.stop();
+      _before += _run;
+      _run = Duration.zero;
+    } else {
       _ticker.start();
-    } else if (calm) {
-      // the timer counts the beats it missed too, so the clock keeps the real time
-      _timer = Timer.periodic(_beat, (timer) => _tick(_beat * timer.tick));
     }
   }
 
   void _tick(Duration elapsed) {
     _run = elapsed;
     notifyListeners();
-    if (!_ticker.isActive || _lastAmbient == Duration.zero || elapsed - _lastAmbient >= _beat) {
-      _lastAmbient = elapsed;
-      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-      _ambient.notifyListeners();
-    }
   }
 }
 
@@ -136,14 +109,21 @@ class BottomOf extends CustomPainter {
 /// mist would be hundreds. They are painted again only when the light changes (about once a minute), or the
 /// screen changes size.
 class StillSky extends LeafRenderObjectWidget {
-  const StillSky({super.key, required this.painters});
+  const StillSky({super.key, required this.painters, this.place, this.strips = 1});
 
   /// Painted one over the other, in this order.
   final List<CustomPainter> painters;
 
+  /// What this is a picture of. With it, the last picture of the same place stays on the screen until a new one is
+  /// painted, a little on each frame (see [Bakes]); without it the new one is painted at once.
+  final Object? place;
+
+  /// Into how many strips the painting of a new picture is divided.
+  final int strips;
+
   @override
   RenderStillSky createRenderObject(BuildContext context) =>
-      RenderStillSky(painters, MediaQuery.devicePixelRatioOf(context));
+      RenderStillSky(painters, MediaQuery.devicePixelRatioOf(context), place: place, strips: strips);
 
   @override
   void updateRenderObject(BuildContext context, RenderStillSky renderObject) => renderObject
@@ -152,7 +132,13 @@ class StillSky extends LeafRenderObjectWidget {
 }
 
 class RenderStillSky extends RenderBox {
-  RenderStillSky(this._painters, this._pixelRatio);
+  RenderStillSky(this._painters, this._pixelRatio, {this.place, this.strips = 1});
+
+  final Object? place;
+  final int strips;
+
+  /// The last picture of each place, for a sky that comes in anew (another day).
+  static final Map<Object, Strips> _last = {};
 
   List<CustomPainter> _painters;
   set painters(List<CustomPainter> value) {
@@ -162,7 +148,7 @@ class RenderStillSky extends RenderBox {
       changed = now.runtimeType != was.runtimeType || now.shouldRepaint(was);
     }
     _painters = value;
-    if (changed) _forget();
+    if (changed) _change();
   }
 
   double _pixelRatio;
@@ -172,7 +158,7 @@ class RenderStillSky extends RenderBox {
     _forget();
   }
 
-  ui.Image? _image;
+  Strips? _image;
   ui.Picture? _picture;
   Size? _imageFor;
   int _renderGen = 0;
@@ -183,7 +169,60 @@ class RenderStillSky extends RenderBox {
   /// Whether the picture is there (for tests).
   bool get hasPicture => _image != null || _picture != null;
 
+  /// Another light: the picture stays until the new one is painted, if it can.
+  void _change() {
+    if (place == null || _isWindows || _image == null || !hasSize || _imageFor != size) return _forget();
+    _bake();
+  }
+
+  void _bake() {
+    final painters = _painters, at = size;
+    final (w, h) = _targetDims(at);
+    final made = <ui.Image>[];
+    ui.Image strip(int i) {
+      final from = h * i ~/ strips, to = h * (i + 1) ~/ strips;
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder)
+        ..clipRect(Rect.fromLTWH(0, 0, w.toDouble(), (to - from).toDouble()))
+        ..translate(0, -from.toDouble())
+        ..scale(w / at.width, h / at.height);
+      for (final painter in painters) {
+        painter.paint(canvas, at);
+      }
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(w, to - from);
+      picture.dispose();
+      return image;
+    }
+
+    Bakes.shared.add(
+      this,
+      painters,
+      [for (var i = 0; i < strips; i++) () => made.add(strip(i))],
+      show: () => _show(Strips(made), at),
+      drop: () {
+        for (final image in made) {
+          image.dispose();
+        }
+      },
+    );
+  }
+
+  void _show(Strips picture, Size at) {
+    if (_disposed) return picture.dispose();
+    _image?.dispose();
+    _image = picture;
+    _imageFor = at;
+    final place = this.place;
+    if (place != null) {
+      _last[place]?.dispose();
+      _last[place] = picture.clone();
+    }
+    markNeedsPaint();
+  }
+
   void _forget() {
+    Bakes.shared.forget(this);
     _renderGen++;
     _image?.dispose();
     _image = null;
@@ -207,13 +246,7 @@ class RenderStillSky extends RenderBox {
     if (size.isEmpty) return;
     if (_isWindows) {
       if (_image != null && _imageFor == size) {
-        final image = _image!;
-        context.canvas.drawImageRect(
-          image,
-          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-          offset & size,
-          Paint()..filterQuality = FilterQuality.low,
-        );
+        _image!.paint(context.canvas, offset & size);
         return;
       }
       // On Windows, avoid synchronous GPU-stalling toImageSync() on frame 1 or during window resize:
@@ -234,17 +267,24 @@ class RenderStillSky extends RenderBox {
       return;
     }
     if (_image == null || _imageFor != size) {
+      final last = _last[place];
+      final (w, h) = _targetDims(size);
+      Bakes.shared.forget(this);
       _image?.dispose();
-      _image = _render();
       _imageFor = size;
+      if (last != null && last.width == w && last.height == h) {
+        // the same sky a day on: the old one, until the new one is painted
+        _image = last.clone();
+        _bake();
+      } else {
+        _image = Strips([_render()]);
+        if (place != null) {
+          last?.dispose();
+          _last[place!] = _image!.clone();
+        }
+      }
     }
-    final image = _image!;
-    context.canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      offset & size,
-      Paint()..filterQuality = FilterQuality.low,
-    );
+    _image!.paint(context.canvas, offset & size);
   }
 
   ui.Picture _recordPicture(double sx, double sy) {
@@ -277,7 +317,7 @@ class RenderStillSky extends RenderBox {
         return;
       }
       _image?.dispose();
-      _image = img;
+      _image = Strips([img]);
       _picture?.dispose();
       _picture = null;
       markNeedsPaint();
@@ -295,6 +335,7 @@ class RenderStillSky extends RenderBox {
   @override
   void dispose() {
     _disposed = true;
+    Bakes.shared.forget(this);
     _renderGen++;
     _image?.dispose();
     _image = null;
@@ -606,7 +647,10 @@ class _CloudImages {
   static List<ui.Image> of(double w, SkyScene scene, SkyPalette pal, double ratio, Color Function(Color)? dim) {
     final program = SkyShaders.cloud;
     final side = ((.5 - .42 * math.cos(math.pi * scene.sunProgress.clamp(0.0, 1.0))) * 8).round() / 8;
-    final key = (w, scene.cloudCover, scene.cloudThin, scene.cloudSunset, dim != null, program != null, side);
+    final key = (
+      w,
+      (scene.cloudCover, scene.cloudThin, scene.cloudSunset, dim != null, program != null, side) as Object,
+    );
     if (key == _key) return _images;
     if (_isWindows) {
       // On Windows, rasterize clouds asynchronously so frame 1 completes immediately without blocking the splash.
@@ -616,19 +660,48 @@ class _CloudImages {
       }
       return _images;
     }
-    for (final image in _images) {
-      image.dispose();
+    final made = <ui.Image>[];
+    final steps = program == null
+        ? [() => made.addAll(_paint(w, scene, dim ?? (c) => c))]
+        : [
+            for (final paint in _paintFine(program, w, scene, pal, ratio, side, dim ?? (c) => c))
+              () => made.add(paint()),
+          ];
+    void show() {
+      for (final image in _images) {
+        image.dispose();
+      }
+      _key = key;
+      _images = made;
     }
-    _key = key;
-    return _images = program == null
-        ? _paint(w, scene, dim ?? (c) => c)
-        : _paintFine(program, w, scene, pal, ratio, side, dim ?? (c) => c);
+
+    if (_images.isNotEmpty && steps.isNotEmpty && _key is (double, Object) && (_key! as (double, Object)).$1 == w) {
+      Bakes.shared.add(
+        _CloudImages,
+        key,
+        steps,
+        show: show,
+        drop: () {
+          for (final image in made) {
+            image.dispose();
+          }
+        },
+      );
+      return _images;
+    }
+    Bakes.shared.forget(_CloudImages);
+    for (final step in steps) {
+      step();
+    }
+    show();
+    return _images;
   }
 
   /// How much bigger the picture of a fine cloud is than the soft one's (its edges need the room).
   static const double _wide = 2.5, _high = 1.5;
 
-  static List<ui.Image> _paintFine(
+  /// How each of the clouds is painted.
+  static List<ui.Image Function()> _paintFine(
     ui.FragmentProgram program,
     double w,
     SkyScene scene,
@@ -648,7 +721,7 @@ class _CloudImages {
       sunset * .8,
     )!;
     final rim = Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFF9E62), sunset)!;
-    final out = <ui.Image>[];
+    final out = <ui.Image Function()>[];
     for (var i = 0; i < _clouds.length; i++) {
       final fade = (shown - i).clamp(0.0, 1.0);
       if (fade <= 0) break;
@@ -666,7 +739,7 @@ class _CloudImages {
         ..color(k(shade))
         ..color(k(rim), sunset * .85);
       out.add(
-        bake(size, math.min(ratio, 2), (canvas) => canvas.drawRect(Offset.zero & size, Paint()..shader = shader)),
+        () => bake(size, math.min(ratio, 2), (canvas) => canvas.drawRect(Offset.zero & size, Paint()..shader = shader)),
       );
     }
     return out;
@@ -856,7 +929,7 @@ class SkyPainter extends CustomPainter {
     this.options = const SkyOptions(),
     this.programs = false,
     this.pixelRatio = 2,
-  }) : super(repaint: layer == SkyLayer.motion ? clock?.ambient : null);
+  }) : super(repaint: layer == SkyLayer.motion ? Listenable.merge([Bakes.shared, clock]) : null);
 
   final SkyLayer layer;
   final SkyPhase phase;
@@ -1975,7 +2048,9 @@ extension on SkyCard {
     final sky = Stack(
       fit: StackFit.expand,
       children: [
-        Positioned.fill(child: StillSky(painters: [back])),
+        Positioned.fill(
+          child: StillSky(painters: [back], place: 'sky', strips: 6),
+        ),
         Positioned.fill(
           child: RepaintBoundary(child: CustomPaint(painter: motion)),
         ),
@@ -1985,7 +2060,7 @@ extension on SkyCard {
             right: 0,
             top: landTop,
             bottom: 0,
-            child: StillSky(painters: [BottomOf(land, screen)]),
+            child: StillSky(painters: [BottomOf(land, screen)], place: 'land'),
           ),
           Positioned(
             left: 0,
@@ -1999,7 +2074,7 @@ extension on SkyCard {
             right: 0,
             top: shoreTop,
             bottom: 0,
-            child: StillSky(painters: [BottomOf(shore, screen)]),
+            child: StillSky(painters: [BottomOf(shore, screen)], place: 'shore'),
           ),
           Positioned.fill(
             child: RepaintBoundary(child: CustomPaint(painter: tree)),
@@ -2084,29 +2159,66 @@ class _RenderFrostMaker extends RenderBox {
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
   @override
+  void detach() {
+    Bakes.shared.forget(this);
+    _made = null;
+    super.detach();
+  }
+
+  @override
   void paint(PaintingContext context, Offset offset) {
     if (size.isEmpty || _made == (stamp, size)) return;
     _made = (stamp, size);
-    // small: it is only ever seen blurred
-    const scale = .4;
-    final small = bake(size, scale, (canvas) => paintSky(canvas, size));
-    final w = small.width.toDouble(), h = small.height.toDouble();
+    final paint = paintSky, at = size;
+    ui.Image? small, blurred;
+    void first() => small = bake(at, _scale, (canvas) => paint(canvas, at));
+    void second() {
+      blurred = _blur(small!);
+      small!.dispose();
+      small = null;
+    }
+
+    void show() {
+      if (attached) host.show(this, blurred!);
+    }
+
+    if (host.image == null) {
+      first();
+      second();
+      return show();
+    }
+    Bakes.shared.add(
+      this,
+      (stamp, size),
+      [first, second],
+      show: show,
+      drop: () {
+        small?.dispose();
+        blurred?.dispose();
+      },
+    );
+  }
+
+  // small: it is only ever seen blurred
+  static const double _scale = .4;
+
+  static ui.Image _blur(ui.Image small) {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.saveLayer(
-      Rect.fromLTWH(0, 0, w, h),
+      Rect.fromLTWH(0, 0, small.width.toDouble(), small.height.toDouble()),
       Paint()
         ..imageFilter = ui.ImageFilter.compose(
           outer: kVivid,
-          inner: ui.ImageFilter.blur(sigmaX: 11 * scale, sigmaY: 11 * scale, tileMode: TileMode.clamp),
+          inner: ui.ImageFilter.blur(sigmaX: 11 * _scale, sigmaY: 11 * _scale, tileMode: TileMode.clamp),
         ),
     );
     canvas.drawImage(small, Offset.zero, Paint());
     canvas.restore();
     final picture = recorder.endRecording();
-    host.show(this, picture.toImageSync(small.width, small.height));
+    final image = picture.toImageSync(small.width, small.height);
     picture.dispose();
-    small.dispose();
+    return image;
   }
 }
 

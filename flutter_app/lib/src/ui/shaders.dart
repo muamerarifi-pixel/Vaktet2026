@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
+import 'bakes.dart';
+
 /// The small programs that paint the sky, the lake and the tree on the graphics chip.
 ///
 /// They are loaded once, before the first frame. Where they can't be (an old graphics driver), everything is still
@@ -77,10 +79,36 @@ class Baked {
   final int keep;
   final LinkedHashMap<Object, ui.Image> _images = LinkedHashMap();
 
-  ui.Image of(Object key, ui.Image Function() paint) {
+  /// The key of the picture shown last in each place.
+  final Map<Object, Object> _shown = {};
+
+  /// The picture for [key]. If it has to be painted first and there is an older one for the same [place], that one is
+  /// shown until the new one is there (see [Bakes]).
+  ui.Image of(Object key, Object place, ui.Image Function() paint) {
     final had = _images.remove(key);
-    if (had != null) return _images[key] = had;
-    final image = paint();
+    if (had != null) {
+      _shown[place] = key;
+      return _images[key] = had;
+    }
+    final old = _images[_shown[place]];
+    if (old != null) {
+      ui.Image? made;
+      Bakes.shared.add(
+        (this, place),
+        key,
+        [() => made = paint()],
+        show: () => _keep(key, made!),
+        drop: () => made?.dispose(),
+      );
+      return old;
+    }
+    Bakes.shared.forget((this, place));
+    _shown[place] = key;
+    return _keep(key, paint());
+  }
+
+  ui.Image _keep(Object key, ui.Image image) {
+    _images.remove(key)?.dispose();
     _images[key] = image;
     while (_images.length > keep) {
       _images.remove(_images.keys.first)!.dispose();

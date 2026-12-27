@@ -18,7 +18,8 @@ import 'package:vaktet/src/ui/muhasebe.dart';
 import 'test_fonts.dart';
 
 /// Sunday 27 December 2026 in Kosovo: Jacia is at about 17:45.
-int _at(int hour, [int minute = 0, int day = 27]) => DateTime.utc(2026, 12, day, hour - 1, minute).millisecondsSinceEpoch;
+int _at(int hour, [int minute = 0, int day = 27]) =>
+    DateTime.utc(2026, 12, day, hour - 1, minute).millisecondsSinceEpoch;
 
 Future<AppController> _start(
   WidgetTester tester, {
@@ -151,7 +152,12 @@ void main() {
   test('the reminder follows each day’s own Jacia, and skips a closed day', () {
     final city = cityById('prishtine');
     final now = _at(12);
-    final all = NotificationService.buildMuhasebeSchedule(city: city, afterMin: 30, nowUtcMs: now, closed: (_) => false);
+    final all = NotificationService.buildMuhasebeSchedule(
+      city: city,
+      afterMin: 30,
+      nowUtcMs: now,
+      closed: (_) => false,
+    );
     int isha(Day d) => dayRows(d, city).firstWhere((r) => r.key == PrayerKey.isha).instant;
     expect(all.first, isha(const Day(2026, 12, 27)) + 30 * msPerMinute);
     expect(all[7], isha(const Day(2027, 1, 3)) + 30 * msPerMinute);
@@ -165,7 +171,9 @@ void main() {
     expect(closed.first, isha(const Day(2026, 12, 28)) + 30 * msPerMinute);
   });
 
-  testWidgets('switching it on asks for notifications once and sets the reminder; closing the day quiets it', (tester) async {
+  testWidgets('switching it on asks for notifications once and sets the reminder; closing the day quiets it', (
+    tester,
+  ) async {
     final calls = <MethodCall>[];
     const channel = MethodChannel('com.vaktet.vaktet/notifications');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
@@ -181,7 +189,8 @@ void main() {
     await c.setMuhasebeOn(true);
     await tester.pumpAndSettle();
     expect(c.muhasebe.reminderMin, 30);
-    Map<Object?, Object?> last() => calls.lastWhere((x) => x.method == 'scheduleMuhasebe').arguments as Map<Object?, Object?>;
+    Map<Object?, Object?> last() =>
+        calls.lastWhere((x) => x.method == 'scheduleMuhasebe').arguments as Map<Object?, Object?>;
     expect((last()['at']! as List).length, 30);
     expect(last()['quiet'], false);
     c.muhasebe.allOnTime(c.muhasebeDay);
@@ -215,7 +224,10 @@ void main() {
   testWidgets('a copy from the Muhasebe app is brought over', (tester) async {
     const channel = MethodChannel('com.vaktet.vaktet/notifications');
     final text = File('test/fixtures/muhasebe_copy.json').readAsStringSync();
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async => call.method == 'pickText' ? text : null);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'pickText' ? text : null,
+    );
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
     final c = await _start(tester, clock: () => _at(21));
     await tester.tap(find.byType(MuhasebeCard));

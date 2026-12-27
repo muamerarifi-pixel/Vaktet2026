@@ -84,6 +84,92 @@ class _AfterFirstFrame extends Simulation {
   bool isDone(double time) => inner.isDone(_own(time));
 }
 
+/// Moves its child up and down by whole pixels of the screen, and does nothing else on a frame: nothing is built or laid
+/// out again, and what is painted stays painted. Between two pixels the letters would sit on one and the shapes
+/// between them, and the text trembles.
+class Slide extends SingleChildRenderObjectWidget {
+  const Slide({super.key, required this.moves, this.from = 1, required super.child});
+
+  /// 0 out of sight … 1 in its place.
+  final Animation<double> moves;
+
+  /// Where it comes from, in its own heights: 1 from below, -1 from above.
+  final double from;
+
+  @override
+  RenderSlide createRenderObject(BuildContext context) =>
+      RenderSlide(moves, from, MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderSlide renderObject) => renderObject
+    ..moves = moves
+    ..pixelRatio = MediaQuery.devicePixelRatioOf(context);
+}
+
+class RenderSlide extends RenderProxyBox {
+  RenderSlide(this._moves, this.from, this._pixelRatio);
+
+  final double from;
+
+  Animation<double> _moves;
+  set moves(Animation<double> value) {
+    if (value == _moves) return;
+    if (attached) _moves.removeListener(_moved);
+    _moves = value;
+    if (attached) _moves.addListener(_moved);
+    markNeedsPaint();
+  }
+
+  double _pixelRatio;
+  set pixelRatio(double value) {
+    if (value == _pixelRatio) return;
+    _pixelRatio = value;
+    markNeedsPaint();
+  }
+
+  double _painted = double.nan;
+
+  double get _dy => ((1 - _moves.value) * from * size.height * _pixelRatio).roundToDouble() / _pixelRatio;
+
+  void _moved() {
+    if (hasSize && _dy != _painted) markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _moves.addListener(_moved);
+  }
+
+  @override
+  void detach() {
+    _moves.removeListener(_moved);
+    super.detach();
+  }
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _painted = _dy;
+    if (child != null) context.paintChild(child!, offset.translate(0, _painted));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => result.addWithPaintOffset(
+    offset: Offset(0, _dy),
+    position: position,
+    hitTest: (result, at) => child?.hitTest(result, position: at) ?? false,
+  );
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) => hitTestChildren(result, position: position);
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) => transform.translateByDouble(0, _dy, 0, 1);
+}
+
 /// Opens a sheet over whatever is on the screen: the settings, the cities, Muhasebe, the Umrah guide, the Sun and the
 /// Moon. They all come up the same way, on the same glass, and follow the finger down again.
 ///
@@ -192,9 +278,9 @@ class _SheetPage extends StatelessWidget {
               maxWidth: 560,
               maxHeight: (tall - media.viewInsets.bottom - media.padding.top - 10).clamp(120.0, tall * .94),
             ),
-            child: AnimatedBuilder(
-              animation: moves,
-              // built and laid out once; a frame of the slide only puts it somewhere else
+            // built and laid out once; a frame of the slide only puts it somewhere else
+            child: Slide(
+              moves: moves,
               child: Semantics(
                 scopesRoute: true,
                 explicitChildNodes: true,
@@ -217,7 +303,6 @@ class _SheetPage extends StatelessWidget {
                   ),
                 ),
               ),
-              builder: (context, child) => FractionalTranslation(translation: Offset(0, 1 - moves.value), child: child),
             ),
           ),
         ),
@@ -241,6 +326,49 @@ class SheetScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(SheetScope old) => old.moves != moves || old._drag != _drag;
+}
+
+/// The list in a sheet. Only its first parts are built on the frame that opens it, and two more on each frame after that,
+/// while they are still under the edge of the screen: so no frame has much to do. Further down, a part is built when
+/// it is scrolled to.
+class SheetList extends StatefulWidget {
+  const SheetList({super.key, required this.children, required this.padding, this.keyboard});
+
+  final List<Widget> children;
+  final EdgeInsets padding;
+  final ScrollViewKeyboardDismissBehavior? keyboard;
+
+  @override
+  State<SheetList> createState() => _SheetListState();
+}
+
+class _SheetListState extends State<SheetList> {
+  int _built = 3;
+
+  void _more() => SchedulerBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || _built >= widget.children.length) return;
+    setState(() => _built += 2);
+    _more();
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _more();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.children;
+    final scope = SheetScope.maybeOf(context);
+    return ListView(
+      controller: SheetScope.scrollOf(context),
+      keyboardDismissBehavior: widget.keyboard,
+      padding: widget.padding,
+      // out of a sheet (the warm-up) all of it at once
+      children: scope == null || _built >= all.length ? all : all.sublist(0, _built),
+    );
+  }
 }
 
 /// The finger on a sheet. The sheet is put where the finger is on every frame of the screen (see [FingerTrack]),

@@ -34,6 +34,9 @@ Future<void> showMuhasebe(BuildContext context, AppController controller) async 
   await showGlassSheet<void>(context, (_) => _MuhasebeSheet(key: _sheet, controller: controller));
 }
 
+/// The sheet by itself, for the warm-up.
+Widget muhasebeSheet(AppController controller) => _MuhasebeSheet(controller: controller);
+
 /// On the sky from Jacia until Imsaku, while the day is not closed: its five windows, and the way in.
 class MuhasebeCard extends StatelessWidget {
   const MuhasebeCard({super.key, required this.controller});
@@ -232,10 +235,9 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
                     ),
                   ),
                   Expanded(
-                    child: ListView(
+                    child: SheetList(
                       key: ValueKey(_tab),
-                      controller: SheetScope.scrollOf(context),
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      keyboard: ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: EdgeInsets.fromLTRB(20, 2, 20, 28 + media.padding.bottom),
                       children: switch (_tab) {
                         _Tab.night => _night(context),

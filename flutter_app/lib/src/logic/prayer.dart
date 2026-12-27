@@ -276,7 +276,12 @@ NextCardModel nextCard({required int now, required Day day, required List<Prayer
   // The prayer whose time is running: its name, its name in the genitive, and when its time starts and ends.
   ({String nom, String gen, int start, int end})? cur;
   if (now >= isha.instant) {
-    cur = (nom: 'Jacia', gen: 'jacisë', start: isha.instant, end: rowOf(dayRows(day.addDays(1), city), PrayerKey.imsak).instant);
+    cur = (
+      nom: 'Jacia',
+      gen: 'jacisë',
+      start: isha.instant,
+      end: rowOf(dayRows(day.addDays(1), city), PrayerKey.imsak).instant,
+    );
   } else if (now >= maghrib.instant) {
     cur = (nom: 'Akshami', gen: 'akshamit', start: maghrib.instant, end: isha.instant);
   } else if (now >= asr.instant) {
@@ -292,7 +297,12 @@ NextCardModel nextCard({required int now, required Day day, required List<Prayer
   } else if (now >= imsak.instant) {
     currentPrayerText = 'Imsaku tashmë ka hyrë';
   } else {
-    cur = (nom: 'Jacia', gen: 'jacisë', start: rowOf(dayRows(day.addDays(-1), city), PrayerKey.isha).instant, end: imsak.instant);
+    cur = (
+      nom: 'Jacia',
+      gen: 'jacisë',
+      start: rowOf(dayRows(day.addDays(-1), city), PrayerKey.isha).instant,
+      end: imsak.instant,
+    );
   }
   var ending = false;
   if (cur != null) {

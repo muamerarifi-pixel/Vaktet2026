@@ -297,6 +297,7 @@ void paintGlass(
 }) {
   final rect = shape.outerRect;
   if (rect.isEmpty) return;
+  if (sheet) return _paintSheetGlass(canvas, shape, sky, tint ?? const Color(0x00000000));
   if (shadow && sky != null) {
     canvas.drawRRect(
       shape.shift(const Offset(0, 5)).inflate(-1),
@@ -306,10 +307,8 @@ void paintGlass(
     );
   }
   if (sky != null) canvas.drawRRect(shape, Paint()..shader = sky);
-  // where there is no sky to show, a sheet is dark by itself
-  if (sheet && sky == null) canvas.drawRRect(shape, Paint()..color = const Color(0xFF0C1222));
   // a little shade under the light, so white letters stay clear over the brightest cloud
-  if (sky != null && !sheet) canvas.drawRRect(shape, Paint()..color = const Color(0x2E0C1630));
+  if (sky != null) canvas.drawRRect(shape, Paint()..color = const Color(0x2E0C1630));
   if (tint != null) canvas.drawRRect(shape, Paint()..color = tint);
   // light falls in from the top left
   final warm = gold ? _goldLight : const Color(0xFFFFFFFF);
@@ -320,9 +319,9 @@ void paintGlass(
         rect.topLeft,
         Offset(rect.left + rect.width * .55, rect.bottom + rect.height * .25),
         [
-          warm.withValues(alpha: gold ? .34 : (sheet ? .15 : .27)),
-          warm.withValues(alpha: gold ? .20 : (sheet ? .07 : .14)),
-          warm.withValues(alpha: gold ? .15 : (sheet ? .04 : .10)),
+          warm.withValues(alpha: gold ? .34 : .27),
+          warm.withValues(alpha: gold ? .20 : .14),
+          warm.withValues(alpha: gold ? .15 : .10),
         ],
         const [0, .5, 1],
       ),
@@ -340,6 +339,38 @@ void paintGlass(
     );
   }
   paintGlassEdge(canvas, shape, gold: gold);
+}
+
+/// The glass of what slides. It covers most of the screen and is painted on every frame of a slide, so its light and its
+/// tint are one wash over the sky, and the shadow is a few thin lines around it: two coats of paint where there were six.
+void _paintSheetGlass(Canvas canvas, RRect shape, ui.Shader? sky, Color tint) {
+  final rect = shape.outerRect;
+  if (sky != null) {
+    for (final (out, shade) in const [(6.0, 0x0D000000), (3.5, 0x17000000), (1.2, 0x24000000)]) {
+      canvas.drawRRect(
+        shape.inflate(out),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6
+          ..color = Color(shade),
+      );
+    }
+    canvas.drawRRect(shape, Paint()..shader = sky);
+  }
+  // where there is no sky to show, a sheet is dark by itself
+  final ground = sky == null ? Color.alphaBlend(tint, const Color(0xFF0C1222)) : tint;
+  Color lit(double light) => Color.alphaBlend(Color.fromRGBO(255, 255, 255, light), ground);
+  canvas.drawRRect(
+    shape,
+    Paint()
+      ..shader = ui.Gradient.linear(
+        rect.topLeft,
+        Offset(rect.left + rect.width * .55, rect.bottom + rect.height * .25),
+        [lit(.15), lit(.07), lit(.04)],
+        const [0, .5, 1],
+      ),
+  );
+  paintGlassEdge(canvas, shape);
 }
 
 /// The glass's rim: bright where the light falls (top left), fading along the sides, a little light again at the

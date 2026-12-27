@@ -35,8 +35,10 @@ void main() {
   const size = Size(120, 90);
   const ratio = 2.5;
 
-  Widget side(Key key, Widget child) =>
-      RepaintBoundary(key: key, child: SizedBox.fromSize(size: size, child: child));
+  Widget side(Key key, Widget child) => RepaintBoundary(
+    key: key,
+    child: SizedBox.fromSize(size: size, child: child),
+  );
 
   Future<List<int>> pixels(WidgetTester tester, Key key) async {
     final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));

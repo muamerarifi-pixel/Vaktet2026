@@ -226,9 +226,8 @@ const List<(int, double, int)> treeYear = [
 (double, double, double, double) treeExtras(Day day) {
   final d = dayOfYear(day).toDouble();
   // 0 until a, up to 1 by b, held until c, back to 0 by e
-  double span(double x, double a, double b, double c, double e) => x <= a || x >= e
-      ? 0
-      : (x < b ? _smooth((x - a) / (b - a)) : (x <= c ? 1 : _smooth((e - x) / (e - c))));
+  double span(double x, double a, double b, double c, double e) =>
+      x <= a || x >= e ? 0 : (x < b ? _smooth((x - a) / (b - a)) : (x <= c ? 1 : _smooth((e - x) / (e - c))));
   final winter = d < 180 ? d + 365 : d; // December to March, in one run
   return (
     _q(span(d, 78, 100, 108, 128), 1 / 100),

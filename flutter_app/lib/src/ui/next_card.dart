@@ -689,8 +689,12 @@ class _FullScreen extends StatelessWidget {
           return AnimatedBuilder(
             animation: r,
             child: RepaintBoundary(child: layout),
-            builder: (context, child) =>
-                Transform.translate(offset: Offset(0, -box.maxHeight * .2 * r.value), child: child),
+            builder: (context, child) {
+              // by whole pixels, so its letters don't tremble
+              final ratio = MediaQuery.devicePixelRatioOf(context);
+              final up = (box.maxHeight * .2 * r.value * ratio).roundToDouble() / ratio;
+              return Transform.translate(offset: Offset(0, -up), child: child);
+            },
           );
         },
       ),

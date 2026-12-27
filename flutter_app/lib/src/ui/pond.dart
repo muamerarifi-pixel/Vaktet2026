@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../logic/prayer.dart';
+import 'bakes.dart';
 import 'colors.dart';
 import 'haptics.dart';
 import 'landscape.dart';
@@ -121,7 +122,7 @@ class PondPainter extends CustomPainter {
     required this.programs,
     required this.behindKey,
     required this.paintBehind,
-  }) : super(repaint: live ? SkyClock.shared : Pond.shared);
+  }) : super(repaint: Listenable.merge([Bakes.shared, live ? SkyClock.shared : Pond.shared]));
 
   /// The size of the whole sky; the water is the strip of it this paints on.
   final Size screen;
@@ -153,6 +154,7 @@ class PondPainter extends CustomPainter {
     final scale = math.min(1.5, pixelRatio);
     final mirror = _mirrors.of(
       (screen, behindKey, scale),
+      (screen, scale),
       () => bake(Size(size.width, strip), scale, mark: kMark, (c) {
         c.translate(0, strip - top);
         paintBehind(c, screen);
@@ -207,9 +209,7 @@ class TreePainter extends CustomPainter {
     required this.live,
     required this.pixelRatio,
     required this.programs,
-  }) : super(
-         repaint: live ? Listenable.merge([SkyClock.shared.ambient, TreeInteraction.shared]) : TreeInteraction.shared,
-       );
+  }) : super(repaint: Listenable.merge([Bakes.shared, TreeInteraction.shared, if (live) SkyClock.shared]));
 
   final SkyPalette pal;
   final SkyScene scene;
@@ -242,6 +242,7 @@ class TreePainter extends CustomPainter {
     );
     final picture = _trees.of(
       (size, look.key, dark, pixelRatio),
+      (size, pixelRatio),
       () => bake(place.size, math.min(pixelRatio, 3), mark: kMark, (c) {
         c.scale(unit);
         c.translate(-box.left, -box.top);

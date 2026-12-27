@@ -167,7 +167,10 @@ class MuhasebeData {
     if (raw['deeds'] case final List list) {
       data.deeds = [
         for (final d in list)
-          if (d is Map && d['id'] is String && _deedId.hasMatch(d['id'] as String) && _cut(d['text'], 120).trim().isNotEmpty)
+          if (d is Map &&
+              d['id'] is String &&
+              _deedId.hasMatch(d['id'] as String) &&
+              _cut(d['text'], 120).trim().isNotEmpty)
             Deed(d['id'] as String, _cut(d['text'], 120).trim()),
       ];
     }
@@ -275,7 +278,10 @@ String sha256Hex(List<int> message) {
     return (lo & BigInt.from(mask)).toInt();
   }
 
-  final primes = <int>[for (var n = 2; n < 312; n++) if (prime(n)) n];
+  final primes = <int>[
+    for (var n = 2; n < 312; n++)
+      if (prime(n)) n,
+  ];
   final k = [for (final p in primes.take(64)) root(p, 3)];
   final h = [for (final p in primes.take(8)) root(p, 2)];
   int rotr(int x, int n) => ((x >> n) | (x << (32 - n))) & mask;

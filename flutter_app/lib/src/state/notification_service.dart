@@ -118,17 +118,14 @@ class NotificationService {
     return [
       for (var d = 0; d <= days; d++)
         if (!closed(first.addDays(d)))
-          if (dayRows(first.addDays(d), city).firstWhere((r) => r.key == PrayerKey.isha).instant + afterMin * msPerMinute
+          if (dayRows(first.addDays(d), city).firstWhere((r) => r.key == PrayerKey.isha).instant +
+                  afterMin * msPerMinute
               case final at when at > nowUtcMs)
             at,
     ];
   }
 
-  static Future<void> syncWidgetSchedule({
-    required City city,
-    required int nowUtcMs,
-    int days = 30,
-  }) async {
+  static Future<void> syncWidgetSchedule({required City city, required int nowUtcMs, int days = 30}) async {
     if (!isSupported) return;
     final items = buildWidgetSchedule(city: city, nowUtcMs: nowUtcMs, days: days);
     try {
@@ -141,11 +138,7 @@ class NotificationService {
   }
 
   /// Builds the next [days] days of countdown targets (excluding Sabahu & Hyrja e drekës) for the lock/home widget.
-  static List<Map<String, Object>> buildWidgetSchedule({
-    required City city,
-    required int nowUtcMs,
-    int days = 30,
-  }) {
+  static List<Map<String, Object>> buildWidgetSchedule({required City city, required int nowUtcMs, int days = 30}) {
     final startDay = cityToday(nowUtcMs, city.fixedUtcOffsetMin);
     final items = <Map<String, Object>>[];
     const widgetKeys = {
@@ -176,13 +169,7 @@ class NotificationService {
     int days = 14,
   }) async {
     if (!isSupported) return;
-    final items = buildSchedule(
-      city: city,
-      enabled: enabled,
-      beforeMin: beforeMin,
-      nowUtcMs: nowUtcMs,
-      days: days,
-    );
+    final items = buildSchedule(city: city, enabled: enabled, beforeMin: beforeMin, nowUtcMs: nowUtcMs, days: days);
     try {
       await _channel.invokeMethod<void>('schedule', {'items': items});
     } on MissingPluginException {
@@ -217,12 +204,7 @@ class NotificationService {
         final (title, body) = _copy(p, row.name, hhmm, city.name, beforeMin);
         // Deterministic unique ID per day & prayer (safe 32-bit int)
         final id = (day.epochDay % 100000) * 10 + p.index + 1000;
-        items.add({
-          'id': id,
-          'triggerAtMs': triggerAt,
-          'title': title,
-          'body': body,
-        });
+        items.add({'id': id, 'triggerAtMs': triggerAt, 'title': title, 'body': body});
       }
     }
     return items;
@@ -232,9 +214,7 @@ class NotificationService {
     if (beforeMin > 0) {
       return (
         '$rowName pas $beforeMin min ($hhmm)',
-        p == NotifyPrayer.sunrise
-            ? 'Dielli lind në $hhmm • $cityName'
-            : 'Përgatitu për vaktin e namazit • $cityName',
+        p == NotifyPrayer.sunrise ? 'Dielli lind në $hhmm • $cityName' : 'Përgatitu për vaktin e namazit • $cityName',
       );
     }
     if (p == NotifyPrayer.sunrise) {

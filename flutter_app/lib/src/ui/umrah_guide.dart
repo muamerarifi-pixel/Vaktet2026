@@ -138,8 +138,10 @@ const List<_UmrahDua> _umrahDuas = [
 
 /// Opens the offline Umrah Guide & Duas frosted modal sheet.
 void showUmrahGuide(BuildContext context, AppController controller) {
-  showGlassSheet<void>(context, (_) => _UmrahGuideSheet(controller: controller));
+  showGlassSheet<void>(context, (_) => umrahGuideSheet(controller));
 }
+
+Widget umrahGuideSheet(AppController controller) => _UmrahGuideSheet(controller: controller);
 
 enum _UmrahTab { steps, duas }
 
@@ -193,8 +195,8 @@ class _UmrahGuideSheetState extends State<_UmrahGuideSheet> {
                 ),
               ),
               Expanded(
-                child: ListView(
-                  controller: SheetScope.scrollOf(context),
+                child: SheetList(
+                  key: ValueKey(_tab),
                   padding: EdgeInsets.fromLTRB(20, 2, 20, 20 + bottom),
                   children: [
                     if (_tab == _UmrahTab.steps) ...[

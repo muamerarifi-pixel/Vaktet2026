@@ -1,9 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:vaktet/src/ui/warm_up.dart';
 
 /// Loads the real fonts, so text in tests has the same size as on a phone (the default test font is wide).
 Future<void> loadAppFonts() async {
+  // the cards built out of sight would be found twice
+  WarmUp.enabled = false;
   for (final (family, file) in const [
     ('Figtree', 'Figtree.ttf'),
     ('Manrope', 'Manrope-Light.ttf'),

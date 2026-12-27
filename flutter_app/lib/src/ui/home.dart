@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../logic/format.dart';
 import '../state/app_controller.dart';
 import '../state/notification_service.dart';
+import 'bakes.dart';
 import 'colors.dart';
 import 'finger.dart';
 import 'glass.dart';
@@ -25,6 +26,7 @@ import 'text.dart';
 import 'tree_interaction.dart';
 import 'today_view.dart';
 import 'umrah_guide.dart';
+import 'warm_up.dart';
 import 'widgets.dart';
 
 const double _wideBreakpoint = 900;
@@ -63,6 +65,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     value: widget.controller.view == HomeView.month ? 1 : 0,
   )..addStatusListener(_monthMoved);
 
+  final SnapshotController _monthShot = SnapshotController();
+
   /// Whether the month is open, or on its way to be.
   late bool _monthOpen = _month.value > 0;
 
@@ -90,7 +94,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     final want = _living && !SkyRest.shared.resting;
     if (want == _sky.isHeldBy(this)) return;
     if (SchedulerBinding.instance.schedulerPhase != SchedulerPhase.persistentCallbacks) {
-      want ? _sky.hold(this, calm: true) : _sky.release(this);
+      want ? _sky.hold(this) : _sky.release(this);
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -114,6 +118,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    Bakes.shared.listen();
     widget.controller.start();
     SkyRest.shared.addListener(_restMoved);
     if (_monthOpen) SkyRest.shared.set(_month, true);
@@ -151,6 +156,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       ..set(_month, false)
       ..set(_sheet, false);
     _month.dispose();
+    _monthShot.dispose();
     _frost.dispose();
     _follow.dispose();
     _sheet.dispose();
@@ -270,6 +276,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
 
   void _monthMoved(AnimationStatus status) {
     if (!status.isDismissed && !status.isCompleted) return;
+    _monthShot.allowSnapshotting = false;
     // it covers the sky, or is gone: what can't be seen is not drawn
     if (status.isDismissed) SkyRest.shared.set(_month, false);
     if (mounted) setState(() {});
@@ -288,6 +295,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       if (instant) {
         _month.value = to;
       } else {
+        _monthShot.allowSnapshotting = true;
         final way = slide(_month.value, to, fresh: _monthOpen);
         _monthOpen ? _month.animateWith(way) : _month.animateBackWith(way);
       }
@@ -317,7 +325,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     // on a phone, today is the sky itself; the times and the tips are swiped up over it, the date opens the month
     final fullSky = !wide && c.view == HomeView.today;
     // the sky moves whenever it is on the screen, under the prayer times too
-    final live = widget.skyMotion && !MediaQuery.disableAnimationsOf(context) && c.on(Feature.skyLife) && _resumed;
+    final live =
+        widget.skyMotion &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        c.on(Feature.skyLife) &&
+        _resumed &&
+        (_warm || wide);
     Haptics.enabled = c.on(Feature.haptics);
     _syncSky(live);
     final clock = live ? _sky : null;
@@ -424,22 +437,52 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   /// How far the month has been pulled up past its end, in pixels.
   double _overscroll = 0;
 
+  /// The month's page, kept while it is away, so opening it doesn't build its two hundred numbers again.
+  Widget? _monthKept;
+  bool _monthKeptOpen = false;
+
+  /// Whether the cards were built once, out of sight (see [WarmUp]).
+  late bool _warm = !WarmUp.enabled || !widget.skyMotion;
+
   /// A phone: the sky, and the month that slides down over it.
   Widget _phone(AppController c, Widget header, SkyClock? clock) {
     final month = _monthOpen || _month.value > 0;
+    if (month || _monthKeptOpen || (_monthKept == null && _warm && WarmUp.enabled)) {
+      _monthKept = _monthPage(c, header);
+      _monthKeptOpen = _monthOpen;
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
+        // under the sky, where it is painted and not seen
+        if (!_warm)
+          WarmUp(
+            pages: [
+              for (final f in CountdownFont.values)
+                (_) => Text('0123456789:', style: vt(24, c.countdownWeight.toDouble()).copyWith(fontFamily: f.family)),
+              for (final f in FontChoice.values)
+                (_) => Text(f.label, style: vt(14, 700).copyWith(fontFamily: f.family)),
+              (_) => settingsSheet(c),
+              if (c.on(Feature.muhasebe)) (_) => muhasebeSheet(c),
+              (_) => umrahGuideSheet(c),
+              (_) => SkyTimesSheet(controller: c),
+              (_) => _monthPage(c, header),
+            ],
+            onDone: () => setState(() => _warm = true),
+          ),
         Offstage(
           // under the open month nothing of the sky is seen
           offstage: _monthOpen && _month.isCompleted,
           child: _fullSky(c, header, clock),
         ),
-        if (month)
-          AnimatedBuilder(
-            animation: _month,
-            child: RepaintBoundary(child: _monthPage(c, header)),
-            builder: (context, page) => FractionalTranslation(translation: Offset(0, _month.value - 1), child: page),
+        if (_monthKept != null)
+          Offstage(
+            offstage: !month,
+            child: Slide(
+              moves: _month,
+              from: -1,
+              child: RepaintBoundary(child: _monthKept),
+            ),
           ),
       ],
     );
@@ -637,40 +680,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
                               // the sheet is always laid out, so it is ready (and its height known) for the first
                               // swipe; it is painted only while open, and moves as one finished picture (drawn
                               // once, then only moved on each frame of the swipe)
-                              builder: (context, box) => RepaintBoundary(
-                                child: AnimatedBuilder(
-                                  animation: _sheet,
-                                  child: RepaintBoundary(
-                                    child: Measured(
-                                      onSize: (size) {
-                                        if (size.height > 0) _sheetSize = size.height;
-                                      },
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.bottomCenter,
-                                        child: SizedBox(
-                                          width: box.maxWidth,
-                                          child: Padding(
-                                            padding: EdgeInsets.only(bottom: bottomInset),
-                                            child: SkyTimesSheet(controller: c, moves: _sheet),
+                              builder: (context, box) => ValueListenableBuilder(
+                                valueListenable: _sheetShown,
+                                builder: (context, shown, sheet) => Offstage(offstage: !shown, child: sheet),
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(maxHeight: box.maxHeight),
+                                    child: Slide(
+                                      moves: _sheet,
+                                      child: RepaintBoundary(
+                                        child: Measured(
+                                          onSize: (size) {
+                                            if (size.height > 0) _sheetSize = size.height;
+                                          },
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.bottomCenter,
+                                            child: SizedBox(
+                                              width: box.maxWidth,
+                                              child: Padding(
+                                                padding: EdgeInsets.only(bottom: bottomInset),
+                                                child: SkyTimesSheet(controller: c, moves: _sheet),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                  builder: (context, sheet) {
-                                    final v = _sheet.value;
-                                    return Align(
-                                      alignment: Alignment.bottomCenter,
-                                      child: ConstrainedBox(
-                                        constraints: BoxConstraints(maxHeight: box.maxHeight),
-                                        child: Offstage(
-                                          offstage: v == 0,
-                                          child: FractionalTranslation(translation: Offset(0, 1 - v), child: sheet),
-                                        ),
-                                      ),
-                                    );
-                                  },
                                 ),
                               ),
                             ),

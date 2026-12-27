@@ -118,7 +118,10 @@ class MuhasebeStore extends ChangeNotifier {
   }
 
   void removeDeed(String id) {
-    data.deeds = [for (final d in data.deeds) if (d.id != id) d];
+    data.deeds = [
+      for (final d in data.deeds)
+        if (d.id != id) d,
+    ];
     _changed();
   }
 
