@@ -119,9 +119,7 @@ class DateRow extends StatelessWidget {
                     color: onSky ? _white : colors.ink,
                     ls: -.015,
                     height: 1.25,
-                    shadows: onSky
-                        ? const [Shadow(color: Color(0x40000000), blurRadius: 10, offset: Offset(0, 1))]
-                        : null,
+                    shadows: onSky ? kSkyShadow : null,
                   ),
                 ),
                 if (hijri.isNotEmpty || onTapDate != null) ...[
@@ -256,14 +254,7 @@ class _FridayMark extends StatelessWidget {
           const SizedBox(width: 7),
           Text(
             'Xhuma mubarek',
-            style: vt(
-              13,
-              720,
-              color: gold,
-              ls: .04,
-              height: 1.3,
-              shadows: onSky ? const [Shadow(color: Color(0x59000000), blurRadius: 8, offset: Offset(0, 1))] : null,
-            ),
+            style: vt(13, 720, color: gold, ls: .04, height: 1.3, shadows: onSky ? kSkyShadow : null),
           ),
           const SizedBox(width: 8),
           line(false),
@@ -587,23 +578,22 @@ class _TimeRow extends StatelessWidget {
 
 /// The day's prayer times on the full-screen sky: a sheet that is swiped up from the bottom.
 class SkyTimesSheet extends StatelessWidget {
-  const SkyTimesSheet({super.key, required this.controller});
+  const SkyTimesSheet({super.key, required this.controller, this.moves});
 
   final AppController controller;
+
+  /// What slides it.
+  final Listenable? moves;
 
   @override
   Widget build(BuildContext context) {
     final c = controller;
     final model = c.model;
     final now = c.viewNow;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Shape.sheet),
-        boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 30, offset: Offset(0, 10))],
-      ),
-      // frosted glass: the sky blurred behind, under a dark tint so the times read over the brightest day
-      child: FrostedGlass(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: SheetGlass(
+        moves: moves,
         padding: const EdgeInsets.all(8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -858,13 +848,7 @@ class _SkyNotes extends StatelessWidget {
   }
 }
 
-final TextStyle _hintStyle = vt(
-  13,
-  700,
-  color: const Color(0xD1FFFFFF),
-  height: 1.3,
-  shadows: const [Shadow(color: Color(0x59000000), blurRadius: 8, offset: Offset(0, 1))],
-);
+final TextStyle _hintStyle = vt(13, 700, color: const Color(0xD1FFFFFF), height: 1.3, shadows: kSkyShadow);
 
 /// "Swipe up for the prayer times", with a chevron that stays still.
 class SwipeHint extends StatelessWidget {
@@ -948,13 +932,7 @@ class SmallLine extends StatelessWidget {
       text,
       textAlign: TextAlign.center,
       maxLines: 2,
-      style: vt(
-        12,
-        650,
-        color: const Color(0xC2FFFFFF),
-        height: 1.3,
-        shadows: const [Shadow(color: Color(0x66000000), blurRadius: 8, offset: Offset(0, 1))],
-      ),
+      style: vt(12, 650, color: const Color(0xC2FFFFFF), height: 1.3, shadows: kSkyShadow),
     ),
   );
 }

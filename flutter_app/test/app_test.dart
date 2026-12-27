@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktet/src/app.dart';
 import 'package:vaktet/src/logic/day.dart';
 import 'package:vaktet/src/state/app_controller.dart';
-import 'package:vaktet/src/ui/glass.dart';
 import 'package:vaktet/src/ui/next_card.dart';
 import 'package:vaktet/src/ui/settings.dart';
 
@@ -308,7 +307,6 @@ void main() {
   ) async {
     await _open(tester);
     await tester.pumpAndSettle();
-    expect(find.byType(FrostedGlass), findsNothing);
     expect(find.byType(BackdropFilter), findsNothing);
     expect(find.descendant(of: _countdown('01:14:00'), matching: find.byType(ShaderMask)), findsNothing);
     Rect countdownAt() => tester.getRect(_countdown('01:14:00'));

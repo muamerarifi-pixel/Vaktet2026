@@ -7,7 +7,6 @@ import 'package:vaktet/src/logic/format.dart';
 import 'package:vaktet/src/logic/prayer.dart';
 import 'package:vaktet/src/state/app_controller.dart';
 import 'package:vaktet/src/ui/colors.dart';
-import 'package:vaktet/src/ui/dhikr.dart';
 import 'package:vaktet/src/ui/umrah_guide.dart';
 
 void main() {
@@ -70,42 +69,6 @@ void main() {
       );
       expect(model.scene.treeSnow, 0.0);
       expect(model.scene.treeLeaves, greaterThan(0.8));
-    });
-
-    test('Tawaf & Sa\'i 1-7 counting, 2s anti-double-tap guard, and Safa/Merve direction', () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final c = AppController(prefs: prefs, clock: () => DateTime.utc(2026, 12, 10, 12, 0).millisecondsSinceEpoch);
-
-      c.setDhikrMode(DhikrMode.sai);
-      expect(c.dhikr.value.mode, DhikrMode.sai);
-      expect(c.dhikr.value.directionHint, 'Safa → Merve');
-
-      // Tap 1 at t=10000ms -> 1/7 Safa -> Merve
-      expect(c.tapDhikr(nowMs: 10000), DhikrMilestone.none);
-      expect(c.dhikr.value.count, 1);
-      expect(c.dhikr.value.directionHint, 'Safa → Merve');
-      expect(c.dhikr.value.keepSoftlyVisible, isTrue);
-
-      // Accidental bump 500ms later -> ignored by 2s guard!
-      expect(c.tapDhikr(nowMs: 10500), isNull);
-      expect(c.dhikr.value.count, 1);
-
-      // Deliberate tap 2 at t=12500ms -> 2/7 Merve -> Safa
-      expect(c.tapDhikr(nowMs: 12500), DhikrMilestone.none);
-      expect(c.dhikr.value.count, 2);
-      expect(c.dhikr.value.directionHint, 'Merve → Safa');
-
-      // Complete rounds 3..7
-      for (var r = 3; r <= 6; r++) {
-        expect(c.tapDhikr(nowMs: 12500 + r * 3000), DhikrMilestone.none);
-      }
-      expect(c.tapDhikr(nowMs: 40000), DhikrMilestone.complete100);
-      expect(c.dhikr.value.count, 7);
-      expect(c.dhikr.value.directionHint, 'Safa → Merve');
-      expect(c.dhikr.value.keepSoftlyVisible, isFalse);
-
-      c.dispose();
     });
 
     testWidgets('Umrah Guide sheet opens, toggles checklist steps, and switches to Duas tab', (tester) async {

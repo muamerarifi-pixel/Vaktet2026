@@ -10,7 +10,6 @@ import 'package:flutter/scheduler.dart';
 import '../logic/prayer.dart';
 import '../logic/sun_moon.dart';
 import 'colors.dart';
-import 'dhikr.dart' show DhikrWaterRipplePainter;
 import 'glass.dart';
 import 'landscape.dart';
 import 'pond.dart';
@@ -1973,7 +1972,7 @@ extension on SkyCard {
       canvas.restore();
     }
 
-    return Stack(
+    final sky = Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(child: StillSky(painters: [back])),
@@ -2026,17 +2025,14 @@ extension on SkyCard {
               },
             ),
           ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: ExcludeSemantics(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: DhikrWaterRipplePainter(phase: model.phase, dark: dark),
-                ),
-              ),
-            ),
-          ),
-        ),
+      ],
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        host == null
+            ? sky
+            : _StillPicture(stamp: (behind, forbidden, options, screen), controller: host.rest, child: sky),
         child,
         if (nowFn != null && model.isToday)
           Positioned.fill(
@@ -2101,7 +2097,7 @@ class _RenderFrostMaker extends RenderBox {
       Rect.fromLTWH(0, 0, w, h),
       Paint()
         ..imageFilter = ui.ImageFilter.compose(
-          outer: FrostedGlass.vivid,
+          outer: kVivid,
           inner: ui.ImageFilter.blur(sigmaX: 11 * scale, sigmaY: 11 * scale, tileMode: TileMode.clamp),
         ),
     );
@@ -2115,19 +2111,23 @@ class _RenderFrostMaker extends RenderBox {
 }
 
 /// Shows [child] as one picture, taken once, and again only when [stamp] changes (or the size does). For things
-/// that never change between two of their builds, and cost much to draw (a blur).
+/// that never change between two of their builds, and cost much to draw (a blur); or, with a [controller], for as
+/// long as that says so (the sky, while something slides over it).
 class _StillPicture extends StatefulWidget {
-  const _StillPicture({required this.stamp, required this.child});
+  const _StillPicture({required this.stamp, required this.child, this.controller});
 
   final Object stamp;
   final Widget child;
+  final SnapshotController? controller;
 
   @override
   State<_StillPicture> createState() => _StillPictureState();
 }
 
 class _StillPictureState extends State<_StillPicture> {
-  final SnapshotController _snap = SnapshotController(allowSnapshotting: true);
+  late final SnapshotController? _own = widget.controller == null ? SnapshotController(allowSnapshotting: true) : null;
+
+  SnapshotController get _snap => widget.controller ?? _own!;
 
   @override
   void didUpdateWidget(_StillPicture old) {
@@ -2137,7 +2137,7 @@ class _StillPictureState extends State<_StillPicture> {
 
   @override
   void dispose() {
-    _snap.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
@@ -2202,8 +2202,6 @@ class _EllipseTransform extends GradientTransform {
       ..translateByDouble(-cx, -y, 0, 1);
   }
 }
-
-const List<Shadow> _noteShadow = [Shadow(color: Color(0x66000000), offset: Offset(0, 1), blurRadius: 3)];
 
 /// Small notes that travel with the Sun and the Moon across the sky: the UV beside the Sun, the phase beside the
 /// Moon. A tap on a note, or on the Sun or the Moon, tells more.
@@ -2308,7 +2306,7 @@ class _OrbNotesState extends State<_OrbNotes> {
           color: const Color(0xFFFFFFFF),
           opacity: .92,
           height: 1.2,
-          shadows: _noteShadow,
+          shadows: kSkyShadow,
         );
         final inside = (Offset.zero & size).deflate(6);
         final busy = [for (final x in texts) x.inflate(6)];

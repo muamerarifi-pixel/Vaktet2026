@@ -64,25 +64,13 @@ class TreeLeafPalette {
       final shade = Color.lerp(leaf, const Color(0xFF1A221C), 0.42)!;
       final lit = Color.lerp(leaf, const Color(0xFFFFF2D4), 0.26)!;
       final crest = Color.lerp(lit, const Color(0xFFFFFBE8), 0.34)!;
-      return TreeLeafPalette(
-        shade: shade,
-        mid: mid,
-        lit: lit,
-        crest: crest,
-        snow: const Color(0xFFEAF1FA),
-      );
+      return TreeLeafPalette(shade: shade, mid: mid, lit: lit, crest: crest, snow: const Color(0xFFEAF1FA));
     }
     final shade = const Color(0xFF151C28);
     final mid = Color.lerp(shade, leaf, 0.18)!;
     final lit = Color.lerp(mid, const Color(0xFF8CA6D0), 0.26)!;
     final crest = Color.lerp(lit, const Color(0xFFC2D4F2), 0.24)!;
-    return TreeLeafPalette(
-      shade: shade,
-      mid: mid,
-      lit: lit,
-      crest: crest,
-      snow: const Color(0xFF9EB4D4),
-    );
+    return TreeLeafPalette(shade: shade, mid: mid, lit: lit, crest: crest, snow: const Color(0xFF9EB4D4));
   }
 
   Color toneAt(int index) => switch (index) {
@@ -117,11 +105,7 @@ class _BranchImpulse {
 }
 
 class _ReedImpulse {
-  const _ReedImpulse({
-    required this.tapTime,
-    required this.intensity,
-    required this.direction,
-  });
+  const _ReedImpulse({required this.tapTime, required this.intensity, required this.direction});
 
   final double tapTime;
   final double intensity;
@@ -194,11 +178,7 @@ class _AmbientMote {
 }
 
 class _StartledBird {
-  const _StartledBird({
-    required this.start,
-    required this.spawnTime,
-    required this.color,
-  });
+  const _StartledBird({required this.start, required this.spawnTime, required this.color});
 
   final Offset start;
   final double spawnTime;
@@ -386,13 +366,7 @@ class TreeInteraction extends ChangeNotifier {
       final intensity = (_consecutiveTaps > 2 ? 1.35 : 0.95) + _rnd.nextDouble() * 0.25;
 
       _tapImpulses.add(
-        _BranchImpulse(
-          tapTime: t,
-          intensity: intensity,
-          direction: dir,
-          focus: pad.center,
-          spread: 44.0,
-        ),
+        _BranchImpulse(tapTime: t, intensity: intensity, direction: dir, focus: pad.center, spread: 44.0),
       );
       if (_tapImpulses.length > 8) _tapImpulses.removeAt(0);
 
@@ -401,7 +375,9 @@ class TreeInteraction extends ChangeNotifier {
 
       // Understated warm dusk/night mote (max 2 active, occasional)
       if (!isDay && _motes.length < 2 && _rnd.nextDouble() < 0.45) {
-        final origin = m.origin + (pad.center + Offset((_rnd.nextDouble() - 0.5) * pad.rx, (_rnd.nextDouble() - 0.5) * pad.ry)) * m.scale;
+        final origin =
+            m.origin +
+            (pad.center + Offset((_rnd.nextDouble() - 0.5) * pad.rx, (_rnd.nextDouble() - 0.5) * pad.ry)) * m.scale;
         _motes.add(
           _AmbientMote(
             start: origin,
@@ -472,20 +448,14 @@ class TreeInteraction extends ChangeNotifier {
       final localPt = pad.center + Offset(math.cos(a) * pad.rx * r, math.sin(a) * pad.ry * r);
       final start = m.origin + localPt * m.scale;
 
-      final len = isWinterDust
-          ? (1.1 + _rnd.nextDouble() * 1.1) * m.scale
-          : (3.1 + _rnd.nextDouble() * 1.4) * m.scale;
+      final len = isWinterDust ? (1.1 + _rnd.nextDouble() * 1.1) * m.scale : (3.1 + _rnd.nextDouble() * 1.4) * m.scale;
       final wid = len * (isWinterDust ? 1.0 : (0.36 + _rnd.nextDouble() * 0.08));
 
       // Gentle pop away from tap + slight upward release, settling into calm lakeward glide
       final popVx = pushDir * (14.0 + _rnd.nextDouble() * 18.0) + (_rnd.nextDouble() - 0.5) * 10.0;
       final popVy = -(6.0 + _rnd.nextDouble() * 12.0);
-      final glideVx = isWinterDust
-          ? 6.0 + _rnd.nextDouble() * 10.0
-          : 9.0 + _rnd.nextDouble() * 15.0;
-      final glideVy = isWinterDust
-          ? 14.0 + _rnd.nextDouble() * 12.0
-          : 19.0 + _rnd.nextDouble() * 14.0;
+      final glideVx = isWinterDust ? 6.0 + _rnd.nextDouble() * 10.0 : 9.0 + _rnd.nextDouble() * 15.0;
+      final glideVy = isWinterDust ? 14.0 + _rnd.nextDouble() * 12.0 : 19.0 + _rnd.nextDouble() * 14.0;
 
       // Favor mid & lit tones so leaves read crisply without looking neon
       final toneRoll = _rnd.nextDouble();
@@ -522,11 +492,7 @@ class TreeInteraction extends ChangeNotifier {
     for (final imp in _tapImpulses.reversed) {
       final dt = t - imp.tapTime;
       if (dt < 0 || dt >= 2.7) continue;
-      out.add((
-        imp.focus,
-        math.sin(dt * 12.6) * math.exp(-dt * 2.5) * imp.intensity * imp.direction * 1.5,
-        imp.spread,
-      ));
+      out.add((imp.focus, math.sin(dt * 12.6) * math.exp(-dt * 2.5) * imp.intensity * imp.direction * 1.5, imp.spread));
       if (out.length == 4) break;
     }
     return out;
@@ -569,14 +535,7 @@ class TreeInteraction extends ChangeNotifier {
   }
 
   /// Paints falling leaves/snow-dust, concentric lake ripples, subtle dusk mote, and quiet bird.
-  void paint(
-    Canvas canvas,
-    Size size,
-    double t,
-    bool isDay,
-    SkyScene scene, {
-    TreeLeafPalette? palette,
-  }) {
+  void paint(Canvas canvas, Size size, double t, bool isDay, SkyScene scene, {TreeLeafPalette? palette}) {
     final m = _metrics(size);
     final lakeY = m.lakeY;
     final pal = palette ?? TreeLeafPalette.fromScene(scene, isDay);
@@ -641,9 +600,7 @@ class TreeInteraction extends ChangeNotifier {
         } else {
           final baseCol = pal.toneAt(leaf.toneIndex);
           // Subtle sunlit/moonlit glint when the leaf face turns upward
-          leafColor = flip > 0.32
-              ? Color.lerp(baseCol, pal.crest, ((flip - 0.32) * 0.38).clamp(0.0, 0.28))!
-              : baseCol;
+          leafColor = flip > 0.32 ? Color.lerp(baseCol, pal.crest, ((flip - 0.32) * 0.38).clamp(0.0, 0.28))! : baseCol;
         }
       }
 
@@ -673,11 +630,10 @@ class TreeInteraction extends ChangeNotifier {
 
       const warmAmber = Color(0xFFEAC87A);
       final glowPaint = Paint()
-        ..shader = ui.Gradient.radial(
-          pos,
-          mote.radius * 3.6,
-          [warmAmber.withValues(alpha: alpha * 0.55), warmAmber.withValues(alpha: 0.0)],
-        );
+        ..shader = ui.Gradient.radial(pos, mote.radius * 3.6, [
+          warmAmber.withValues(alpha: alpha * 0.55),
+          warmAmber.withValues(alpha: 0.0),
+        ]);
       canvas.drawCircle(pos, mote.radius * 3.6, glowPaint);
       canvas.drawCircle(pos, mote.radius * 0.65, Paint()..color = const Color(0xFFFFF4D6).withValues(alpha: alpha));
     }

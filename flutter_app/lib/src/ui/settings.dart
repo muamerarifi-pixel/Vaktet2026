@@ -5,34 +5,28 @@ import '../state/notification_service.dart';
 import 'colors.dart';
 import 'glass.dart';
 import 'haptics.dart';
+import 'sheet.dart';
 import 'text.dart';
 import 'widgets.dart';
 
 /// Opens the settings: the same sheet as everything else that comes up over the sky.
 Future<void> showSettings(BuildContext context, AppController controller) => showGlassSheet<void>(
   context,
-  (_) => DraggableScrollableSheet(
-    initialChildSize: .92,
-    minChildSize: .5,
-    maxChildSize: .92,
-    expand: false,
-    // only the settings change what it shows, not the ticking clock
-    builder: (context, scroll) => ListenableBuilder(
-      listenable: controller.settingsVersion,
-      builder: (context, _) => GlassSheet(
-        title: 'Cilësimet',
-        fill: true,
-        child: _Settings(controller: controller, scroll: scroll),
-      ),
+  // only the settings change what it shows, not the ticking clock
+  (_) => ListenableBuilder(
+    listenable: controller.settingsVersion,
+    builder: (context, _) => GlassSheet(
+      title: 'Cilësimet',
+      fill: true,
+      child: _Settings(controller: controller),
     ),
   ),
 );
 
 class _Settings extends StatelessWidget {
-  const _Settings({required this.controller, required this.scroll});
+  const _Settings({required this.controller});
 
   final AppController controller;
-  final ScrollController scroll;
 
   @override
   Widget build(BuildContext context) {
@@ -40,149 +34,157 @@ class _Settings extends StatelessWidget {
     final colors = context.colors;
     final isDark = colors.dark;
     return SingleChildScrollView(
-      controller: scroll,
+      controller: SheetScope.scrollOf(context),
       padding: EdgeInsets.fromLTRB(20, 2, 20, 28 + MediaQuery.paddingOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Field(
-            title: 'Data hixhri',
-            hint: 'Nëse data hixhri ndryshon nga ajo e shpallur nga BIK, korrigjojeni me ditë.',
-            child: Segmented<int>(
-              options: const [('−2', -2), ('−1', -1), ('0', 0), ('+1', 1), ('+2', 2)],
-              value: c.hijriAdj,
-              onChanged: c.setHijriAdj,
-            ),
-          ),
-          _Field(
-            title: 'Alarmi për sabah',
-            hint: 'Sa minuta para lindjes së diellit të sugjerohet alarmi.',
-            child: Segmented<int>(
-              options: [for (final m in AppController.alarmChoices) ('$m min', m)],
-              value: c.alarmOffset,
-              onChanged: c.setAlarmOffset,
-            ),
-          ),
-          if (NotificationService.isSupported) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 18, bottom: 2),
-              child: Text('Njoftimet', style: vt(15, 800, color: isDark ? Colors.white : colors.ink, height: 1.5)),
-            ),
-            _Switch(
-              title: 'Njoftimet e vakteve',
-              hint: 'Njoftime automatike në kohë të namazit, punon edhe pa internet.',
-              value: c.notificationsEnabled,
-              onChanged: (v) {
-                c.setNotificationsEnabled(v);
-              },
-            ),
-            if (c.notificationsEnabled) ...[
-              _Field(
-                title: 'Kujtesa para vaktit',
-                hint: 'Kur të dërgohet njoftimi: në kohë ose disa minuta më herët.',
-                child: Segmented<int>(
-                  options: [for (final m in AppController.notifyBeforeChoices) (m == 0 ? 'Në kohë' : '${m}m', m)],
-                  value: c.notifyBeforeMin,
-                  onChanged: c.setNotifyBeforeMin,
-                ),
+      // drawn once: scrolling only moves it
+      child: RepaintBoundary(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Field(
+              title: 'Data hixhri',
+              hint: 'Nëse data hixhri ndryshon nga ajo e shpallur nga BIK, korrigjojeni me ditë.',
+              child: Segmented<int>(
+                options: const [('−2', -2), ('−1', -1), ('0', 0), ('+1', 1), ('+2', 2)],
+                value: c.hijriAdj,
+                onChanged: c.setHijriAdj,
               ),
-              const SizedBox(height: 6),
-              for (final p in NotifyPrayer.values)
-                _Switch(
-                  title: p.label,
-                  hint: p == NotifyPrayer.sunrise
-                      ? 'Njoftim kur lind dielli.'
-                      : 'Njoftim për ${p.label.toLowerCase()}.',
-                  value: c.notifyOn(p),
-                  onChanged: (v) => c.setNotifyPrayer(p, v),
-                ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: PillButton(label: 'Testo njoftimin', onTap: c.sendTestNotification, onSky: true, fontSize: 13.5),
+            ),
+            _Field(
+              title: 'Alarmi për sabah',
+              hint: 'Sa minuta para lindjes së diellit të sugjerohet alarmi.',
+              child: Segmented<int>(
+                options: [for (final m in AppController.alarmChoices) ('$m min', m)],
+                value: c.alarmOffset,
+                onChanged: c.setAlarmOffset,
               ),
-            ],
-          ],
-          _Field(
-            title: 'Stili i shkronjave',
-            child: Segmented<FontChoice>(
-              options: [for (final f in FontChoice.values) (f.label, f)],
-              value: c.font,
-              onChanged: c.setFont,
-              fontOf: (f) => f.family,
             ),
-          ),
-          _Field(
-            title: 'Madhësia e shkronjave',
-            child: Segmented<double>(
-              options: const [('E vogël', .9), ('Normale', 1.0), ('E madhe', 1.12), ('Më e madhe', 1.25)],
-              value: c.fontScale,
-              onChanged: c.setFontScale,
-            ),
-          ),
-          _Field(
-            title: 'Shkronjat e kohës së mbetur',
-            hint: 'Fytyra e shifrave të mëdha të numërimit.',
-            child: _CountdownFonts(value: c.countdownFont, weight: c.countdownWeight, onChanged: c.setCountdownFont),
-          ),
-          _Field(
-            title: 'Trashësia e kohës së mbetur',
-            hint: 'Sa të trasha janë shifrat e mëdha të kohës deri te vakti tjetër.',
-            child: Segmented<int>(
-              options: const [('Hollë', 300), ('Normale', 500), ('E trashë', 700), ('Shumë', 900)],
-              value: c.countdownWeight,
-              onChanged: c.setCountdownWeight,
-              weightOf: (w) => w.toDouble(),
-            ),
-          ),
-          _Field(
-            title: 'Madhësia e kohës së mbetur',
-            hint: 'Sa të mëdha janë shifrat e kohës deri te vakti tjetër.',
-            child: Segmented<double>(
-              options: const [('80%', .8), ('100%', 1.0), ('115%', 1.15), ('130%', 1.3)],
-              value: c.countdownSize,
-              onChanged: c.setCountdownSize,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 20, bottom: 2),
-            child: Text('Veçoritë', style: vt(15, 800, color: isDark ? Colors.white : colors.ink, height: 1.5)),
-          ),
-          Text(
-            'Ndizni ose fikni çdo pjesë të aplikacionit.',
-            style: vt(13.5, 500, color: isDark ? const Color(0xC0FFFFFF) : colors.muted),
-          ),
-          const SizedBox(height: 6),
-          for (final f in Feature.values)
-            _Switch(
-              title: f.title,
-              hint: f.hint,
-              value: c.on(f),
-              onChanged: (v) => f == Feature.muhasebe ? c.setMuhasebeOn(v) : c.setFeature(f, v),
-            ),
-          Container(
-            margin: const EdgeInsets.only(top: 18),
-            padding: const EdgeInsets.only(top: 14),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: isDark ? const Color(0x35FFFFFF) : colors.line)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Kohët janë nga Takvimi zyrtar i Bashkësisë Islame të Kosovës. Qytetet që Takvimi i shënon me dallim (Prishtina, Ferizaj, Gjilani, Podujeva, Vushtrria −1 min, Sharri +2 min) e kanë të llogaritur dallimin; qytetet e tjera përdorin kohët bazë.',
-                  style: vt(13.5, 500, color: isDark ? const Color(0xC0FFFFFF) : colors.muted),
+            if (NotificationService.isSupported) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 18, bottom: 2),
+                child: Text('Njoftimet', style: vt(15, 800, color: isDark ? Colors.white : colors.ink, height: 1.5)),
+              ),
+              _Switch(
+                title: 'Njoftimet e vakteve',
+                hint: 'Njoftime automatike në kohë të namazit, punon edhe pa internet.',
+                value: c.notificationsEnabled,
+                onChanged: (v) {
+                  c.setNotificationsEnabled(v);
+                },
+              ),
+              if (c.notificationsEnabled) ...[
+                _Field(
+                  title: 'Kujtesa para vaktit',
+                  hint: 'Kur të dërgohet njoftimi: në kohë ose disa minuta më herët.',
+                  child: Segmented<int>(
+                    options: [for (final m in AppController.notifyBeforeChoices) (m == 0 ? 'Në kohë' : '${m}m', m)],
+                    value: c.notifyBeforeMin,
+                    onChanged: c.setNotifyBeforeMin,
+                  ),
                 ),
+                const SizedBox(height: 6),
+                for (final p in NotifyPrayer.values)
+                  _Switch(
+                    title: p.label,
+                    hint: p == NotifyPrayer.sunrise
+                        ? 'Njoftim kur lind dielli.'
+                        : 'Njoftim për ${p.label.toLowerCase()}.',
+                    value: c.notifyOn(p),
+                    onChanged: (v) => c.setNotifyPrayer(p, v),
+                  ),
                 const SizedBox(height: 8),
-                Text(
-                  'Aplikacioni punon pa internet dhe e llogarit vetë kalimin në orën verore e dimërore, prandaj kohët mbeten të sakta edhe në vitet në vijim.',
-                  style: vt(13.5, 500, color: isDark ? const Color(0xC0FFFFFF) : colors.muted),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: PillButton(
+                    label: 'Testo njoftimin',
+                    onTap: c.sendTestNotification,
+                    onSky: true,
+                    fontSize: 13.5,
+                  ),
                 ),
               ],
+            ],
+            _Field(
+              title: 'Stili i shkronjave',
+              child: Segmented<FontChoice>(
+                options: [for (final f in FontChoice.values) (f.label, f)],
+                value: c.font,
+                onChanged: c.setFont,
+                fontOf: (f) => f.family,
+              ),
             ),
-          ),
-        ],
+            _Field(
+              title: 'Madhësia e shkronjave',
+              child: Segmented<double>(
+                options: const [('E vogël', .9), ('Normale', 1.0), ('E madhe', 1.12), ('Më e madhe', 1.25)],
+                value: c.fontScale,
+                onChanged: c.setFontScale,
+              ),
+            ),
+            _Field(
+              title: 'Shkronjat e kohës së mbetur',
+              hint: 'Fytyra e shifrave të mëdha të numërimit.',
+              child: _CountdownFonts(value: c.countdownFont, weight: c.countdownWeight, onChanged: c.setCountdownFont),
+            ),
+            _Field(
+              title: 'Trashësia e kohës së mbetur',
+              hint: 'Sa të trasha janë shifrat e mëdha të kohës deri te vakti tjetër.',
+              child: Segmented<int>(
+                options: const [('Hollë', 300), ('Normale', 500), ('E trashë', 700), ('Shumë', 900)],
+                value: c.countdownWeight,
+                onChanged: c.setCountdownWeight,
+                weightOf: (w) => w.toDouble(),
+              ),
+            ),
+            _Field(
+              title: 'Madhësia e kohës së mbetur',
+              hint: 'Sa të mëdha janë shifrat e kohës deri te vakti tjetër.',
+              child: Segmented<double>(
+                options: const [('80%', .8), ('100%', 1.0), ('115%', 1.15), ('130%', 1.3)],
+                value: c.countdownSize,
+                onChanged: c.setCountdownSize,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 20, bottom: 2),
+              child: Text('Veçoritë', style: vt(15, 800, color: isDark ? Colors.white : colors.ink, height: 1.5)),
+            ),
+            Text(
+              'Ndizni ose fikni çdo pjesë të aplikacionit.',
+              style: vt(13.5, 500, color: isDark ? const Color(0xC0FFFFFF) : colors.muted),
+            ),
+            const SizedBox(height: 6),
+            for (final f in Feature.values)
+              _Switch(
+                title: f.title,
+                hint: f.hint,
+                value: c.on(f),
+                onChanged: (v) => f == Feature.muhasebe ? c.setMuhasebeOn(v) : c.setFeature(f, v),
+              ),
+            Container(
+              margin: const EdgeInsets.only(top: 18),
+              padding: const EdgeInsets.only(top: 14),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: isDark ? const Color(0x35FFFFFF) : colors.line)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Kohët janë nga Takvimi zyrtar i Bashkësisë Islame të Kosovës. Qytetet që Takvimi i shënon me dallim (Prishtina, Ferizaj, Gjilani, Podujeva, Vushtrria −1 min, Sharri +2 min) e kanë të llogaritur dallimin; qytetet e tjera përdorin kohët bazë.',
+                    style: vt(13.5, 500, color: isDark ? const Color(0xC0FFFFFF) : colors.muted),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Aplikacioni punon pa internet dhe e llogarit vetë kalimin në orën verore e dimërore, prandaj kohët mbeten të sakta edhe në vitet në vijim.',
+                    style: vt(13.5, 500, color: isDark ? const Color(0xC0FFFFFF) : colors.muted),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

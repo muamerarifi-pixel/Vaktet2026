@@ -14,6 +14,7 @@ import 'glass.dart';
 import 'haptics.dart';
 import 'muhasebe_windows.dart';
 import 'settings.dart';
+import 'sheet.dart';
 import 'svg_icon.dart';
 import 'text.dart';
 import 'widgets.dart';
@@ -203,78 +204,68 @@ class _MuhasebeSheetState extends State<_MuhasebeSheet> with WidgetsBindingObser
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    return Padding(
-      // the sheet stays above the keyboard while something is written
-      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-      child: DraggableScrollableSheet(
-        initialChildSize: .94,
-        minChildSize: .5,
-        maxChildSize: .94,
-        expand: false,
-        builder: (context, scroll) => ListenableBuilder(
-          listenable: store,
-          builder: (context, _) => GlassSheet(
-            title: 'Muhasebe',
-            fill: true,
-            child: Stack(
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => GlassSheet(
+        title: 'Muhasebe',
+        fill: true,
+        child: Stack(
+          children: [
+            Column(
               children: [
-                Column(
-                  children: [
-                    if (_locked)
-                      Expanded(
-                        child: _Lock(store: store, onOpen: () => setState(() => _locked = false), onErase: _erased),
-                      )
-                    else ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Segmented<_Tab>(
-                          options: const [
-                            ('Sonte', _Tab.night),
-                            ('Kaza', _Tab.kaza),
-                            ('Muaji', _Tab.month),
-                            ('Më shumë', _Tab.more),
-                          ],
-                          value: _tab,
-                          onChanged: _goTo,
-                        ),
-                      ),
-                      Expanded(
-                        child: ListView(
-                          key: ValueKey(_tab),
-                          controller: scroll,
-                          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: EdgeInsets.fromLTRB(20, 2, 20, 28 + media.padding.bottom),
-                          children: switch (_tab) {
-                            _Tab.night => _night(context),
-                            _Tab.kaza => _kaza(context),
-                            _Tab.month => _monthTab(context),
-                            _Tab.more => _more(context),
-                          },
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (_note != null)
-                  Positioned(
-                    left: 20,
-                    right: 20,
-                    bottom: 18 + media.padding.bottom,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                        decoration: BoxDecoration(
-                          color: const Color(0xF2F1F3F8),
-                          borderRadius: BorderRadius.circular(Shape.inner),
-                        ),
-                        child: Text(_note!, style: vt(14, 700, color: const Color(0xFF131A2B), height: 1.35)),
-                      ),
+                if (_locked)
+                  Expanded(
+                    child: _Lock(store: store, onOpen: () => setState(() => _locked = false), onErase: _erased),
+                  )
+                else ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Segmented<_Tab>(
+                      options: const [
+                        ('Sonte', _Tab.night),
+                        ('Kaza', _Tab.kaza),
+                        ('Muaji', _Tab.month),
+                        ('Më shumë', _Tab.more),
+                      ],
+                      value: _tab,
+                      onChanged: _goTo,
                     ),
                   ),
+                  Expanded(
+                    child: ListView(
+                      key: ValueKey(_tab),
+                      controller: SheetScope.scrollOf(context),
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.fromLTRB(20, 2, 20, 28 + media.padding.bottom),
+                      children: switch (_tab) {
+                        _Tab.night => _night(context),
+                        _Tab.kaza => _kaza(context),
+                        _Tab.month => _monthTab(context),
+                        _Tab.more => _more(context),
+                      },
+                    ),
+                  ),
+                ],
               ],
             ),
-          ),
+            if (_note != null)
+              Positioned(
+                left: 20,
+                right: 20,
+                bottom: 18 + media.padding.bottom,
+                child: Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: const Color(0xF2F1F3F8),
+                      borderRadius: BorderRadius.circular(Shape.inner),
+                    ),
+                    child: Text(_note!, style: vt(14, 700, color: const Color(0xFF131A2B), height: 1.35)),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

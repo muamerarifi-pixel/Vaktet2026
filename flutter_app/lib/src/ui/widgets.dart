@@ -5,6 +5,7 @@ import '../logic/cities.dart';
 import 'colors.dart';
 import 'glass.dart';
 import 'haptics.dart';
+import 'sheet.dart';
 import 'svg_icon.dart';
 import 'text.dart';
 
@@ -320,6 +321,7 @@ class _CityList extends StatelessWidget {
     return GlassSheet(
       title: 'Qyteti',
       child: ListView(
+        controller: SheetScope.scrollOf(context),
         shrinkWrap: true,
         padding: EdgeInsets.fromLTRB(12, 0, 12, 14 + MediaQuery.paddingOf(context).bottom),
         children: [
@@ -361,7 +363,7 @@ class Brand extends StatelessWidget {
               color: onSky ? _white : c.ink,
               ls: -.01,
               height: 1.5,
-              shadows: onSky ? const [Shadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 1))] : null,
+              shadows: onSky ? kSkyShadow : null,
             ),
           ),
         ],
@@ -372,30 +374,6 @@ class Brand extends StatelessWidget {
 
 // ---------- Sheets ----------
 
-/// Opens a sheet over whatever is on the screen: the settings, Muhasebe, the Umrah guide, the Sun and the Moon. They
-/// all come up the same way, on the same glass.
-Future<T?> showGlassSheet<T>(BuildContext context, WidgetBuilder builder) {
-  Haptics.light();
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    barrierColor: const Color(0x66040815),
-    constraints: const BoxConstraints(maxWidth: 560),
-    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : const AnimationStyle(
-            duration: Duration(milliseconds: 380),
-            reverseDuration: Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          ),
-    builder: builder,
-  );
-}
-
 /// A sheet: the frosted glass, the handle, its name and the way to close it, and [child] under them.
 class GlassSheet extends StatelessWidget {
   const GlassSheet({super.key, required this.title, this.subtitle, required this.child, this.fill = false});
@@ -404,12 +382,13 @@ class GlassSheet extends StatelessWidget {
   final String? subtitle;
   final Widget child;
 
-  /// [child] takes all the height there is (a sheet that is dragged); otherwise the sheet is as tall as it needs.
+  /// [child] takes all the height there is; otherwise the sheet is as tall as it needs.
   final bool fill;
 
   @override
-  Widget build(BuildContext context) => FrostedGlass(
+  Widget build(BuildContext context) => SheetGlass(
     top: true,
+    moves: SheetScope.maybeOf(context)?.moves,
     tint: const Color(0xB80B1124),
     child: Column(
       mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
@@ -426,6 +405,7 @@ class GlassSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Semantics(
+                      container: true,
                       header: true,
                       child: Text(title, style: vt(20, 850, color: _white, ls: -.01, height: 1.25)),
                     ),
@@ -434,7 +414,15 @@ class GlassSheet extends StatelessWidget {
                   ],
                 ),
               ),
-              RoundIconButton(icon: VIcon.close, label: 'Mbyll', onSky: true, onTap: () => Navigator.of(context).pop()),
+              Semantics(
+                container: true,
+                child: RoundIconButton(
+                  icon: VIcon.close,
+                  label: 'Mbyll',
+                  onSky: true,
+                  onTap: () => Navigator.of(context).pop(),
+                ),
+              ),
             ],
           ),
         ),

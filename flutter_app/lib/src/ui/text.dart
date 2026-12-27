@@ -30,3 +30,7 @@ TextStyle vt(
 
 /// CSS `clamp(min, pct·viewport, max)`.
 double clampPx(double min, double value, double max) => value.clamp(min, max).toDouble();
+
+/// The shadow under letters on the sky: a crisp, faint line just below them. A soft one has to be blurred again for
+/// every letter on every frame while something slides, which costs more than all the rest of the screen.
+const List<Shadow> kSkyShadow = [Shadow(color: Color(0x59000000), offset: Offset(0, .9))];

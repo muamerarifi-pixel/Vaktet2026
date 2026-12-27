@@ -7,6 +7,7 @@ import '../logic/sky_scene.dart';
 import '../logic/sun_moon.dart';
 import 'colors.dart';
 import 'glass.dart';
+import 'sheet.dart';
 import 'text.dart';
 import 'widgets.dart';
 
@@ -80,6 +81,7 @@ class _SkyInfo extends StatelessWidget {
     return GlassSheet(
       title: title,
       child: SingleChildScrollView(
+        controller: SheetScope.scrollOf(context),
         padding: EdgeInsets.fromLTRB(20, 0, 20, 22 + MediaQuery.paddingOf(context).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,

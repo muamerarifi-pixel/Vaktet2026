@@ -1,15 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../logic/format.dart';
 import '../state/app_controller.dart';
 import '../state/notification_service.dart';
 import 'colors.dart';
-import 'dhikr.dart';
 import 'finger.dart';
 import 'glass.dart';
 import 'haptics.dart';
@@ -20,6 +18,7 @@ import 'next_card.dart';
 import 'pond.dart';
 import 'pulse.dart';
 import 'settings.dart';
+import 'sheet.dart';
 import 'sky.dart';
 import 'svg_icon.dart';
 import 'text.dart';
@@ -55,11 +54,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   /// a swipe never builds the screen again: its frames only move what is already there.
   final ValueNotifier<bool> _sheetShown = ValueNotifier(false);
 
-  /// The glass of the countdown and of the times on the sky blur one shared picture of the sky behind them.
-  final BackdropKey _backdrop = BackdropKey();
-
   /// The sky blurred once, for the pills that lie on it.
   final FrostHost _frost = FrostHost();
+
+  /// How far the month is down over the sky, 0–1 (a phone).
+  late final AnimationController _month = AnimationController(
+    vsync: this,
+    value: widget.controller.view == HomeView.month ? 1 : 0,
+  )..addStatusListener(_monthMoved);
+
+  /// Whether the month is open, or on its way to be.
+  late bool _monthOpen = _month.value > 0;
 
   /// How tall the sheet is on the screen, so it follows the finger exactly.
   double _sheetSize = 380;
@@ -76,14 +81,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   /// Whether the app is in front (the sky's clock stops while it is not).
   bool _resumed = true;
 
-  /// Runs the sky's clock while a moving sky is on the screen (not behind the month, not while the app is out
-  /// of sight, not when the living sky is switched off).
-  void _syncSky(bool want) {
+  /// Whether a moving sky is on the screen (not while the app is out of sight, not when the living sky is off).
+  bool _living = false;
+
+  /// Runs the sky's clock while the sky is seen, and rests it while something slides over it or covers it.
+  void _syncSky([bool? living]) {
+    if (living != null) _living = living;
+    final want = _living && !SkyRest.shared.resting;
     if (want == _sky.isHeldBy(this)) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase != SchedulerPhase.persistentCallbacks) {
       want ? _sky.hold(this, calm: true) : _sky.release(this);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncSky();
     });
+  }
+
+  void _restMoved() {
+    _frost.rest.allowSnapshotting = SkyRest.shared.resting && widget.skyMotion;
+    _syncSky();
   }
 
   void _sheetMoved() => _sheetShown.value = _sheet.value > 0;
@@ -98,6 +115,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controller.start();
+    SkyRest.shared.addListener(_restMoved);
+    if (_monthOpen) SkyRest.shared.set(_month, true);
     _openAsked();
   }
 
@@ -124,10 +143,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.stop();
-    DhikrWaterRipples.shared.clear();
     TreeInteraction.shared.clear();
     Pond.shared.clear();
     _sky.release(this);
+    SkyRest.shared
+      ..removeListener(_restMoved)
+      ..set(_month, false)
+      ..set(_sheet, false);
+    _month.dispose();
     _frost.dispose();
     _follow.dispose();
     _sheet.dispose();
@@ -144,7 +167,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       _openAsked();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       widget.controller.stop();
-      DhikrWaterRipples.shared.clear();
       TreeInteraction.shared.clear();
       Pond.shared.clear();
       _sky.release(this);
@@ -182,6 +204,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
         _dragFromValue = _sheet.value;
         _dragFromY = d.globalPosition.dy - dy;
         if (!_follow.isActive) _follow.start();
+        SkyRest.shared.set(_sheet, true);
       }
     }
     if (_drag == _Drag.sheet) _finger.add(d.sourceTimeStamp, d.globalPosition.dy);
@@ -234,19 +257,41 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   /// Springs the sheet open or shut.
   void _settleSheet(bool open, {double velocity = 0}) {
     final target = open ? 1.0 : 0.0;
-    if (_sheet.value == target && !_sheet.isAnimating) return;
-    _sheet.animateWith(
-      _ClampedSpring(
-        SpringSimulation(
-          const SpringDescription(mass: 1, stiffness: 520, damping: 46),
-          _sheet.value,
-          target,
-          velocity,
-          tolerance: const Tolerance(distance: .001, velocity: .01),
-        ),
-        target,
-      ),
-    );
+    void rested() {
+      if (mounted && !_sheet.isAnimating && !_follow.isActive) SkyRest.shared.set(_sheet, false);
+    }
+
+    if (_sheet.value == target && !_sheet.isAnimating) return rested();
+    SkyRest.shared.set(_sheet, true);
+    _sheet.animateWith(slide(_sheet.value, target, velocity: velocity)).whenCompleteOrCancel(rested);
+  }
+
+  // ---------- The month ----------
+
+  void _monthMoved(AnimationStatus status) {
+    if (!status.isDismissed && !status.isCompleted) return;
+    // it covers the sky, or is gone: what can't be seen is not drawn
+    if (status.isDismissed) SkyRest.shared.set(_month, false);
+    if (mounted) setState(() {});
+  }
+
+  /// Brings the month down over the sky, or takes it up again. It is built on this frame and moves from the next, so
+  /// the time that takes is not seen in the slide.
+  void _moveMonth(bool open) {
+    if (open == _monthOpen) return;
+    _monthOpen = open;
+    final instant = MediaQuery.disableAnimationsOf(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      SkyRest.shared.set(_month, true);
+      final to = _monthOpen ? 1.0 : 0.0;
+      if (instant) {
+        _month.value = to;
+      } else {
+        final way = slide(_month.value, to, fresh: _monthOpen);
+        _monthOpen ? _month.animateWith(way) : _month.animateBackWith(way);
+      }
+    });
   }
 
   @override
@@ -272,14 +317,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     // on a phone, today is the sky itself; the times and the tips are swiped up over it, the date opens the month
     final fullSky = !wide && c.view == HomeView.today;
     // the sky moves whenever it is on the screen, under the prayer times too
-    final live =
-        widget.skyMotion &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        c.on(Feature.skyLife) &&
-        (wide || fullSky) &&
-        _resumed &&
-        // it rests under a sheet that covers it, so the sheet has the phone to itself
-        (ModalRoute.of(context)?.isCurrent ?? true);
+    final live = widget.skyMotion && !MediaQuery.disableAnimationsOf(context) && c.on(Feature.skyLife) && _resumed;
     Haptics.enabled = c.on(Feature.haptics);
     _syncSky(live);
     final clock = live ? _sky : null;
@@ -344,12 +382,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
           ),
         ],
       );
-    } else if (fullSky) {
-      layout = 'full';
-      body = _fullSky(c, header, clock);
     } else {
-      layout = 'month';
-      body = _month(c, header);
+      layout = 'phone';
+      _moveMonth(!fullSky);
+      body = _phone(c, header, clock);
     }
 
     final instant = MediaQuery.disableAnimationsOf(context);
@@ -359,41 +395,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
         host: _frost,
         child: Scaffold(
           backgroundColor: colors.bg,
-          // the month slides down from the top over the sky, and back up again; the rest cross-fades
           body: AnimatedSwitcher(
             duration: instant ? Duration.zero : const Duration(milliseconds: 340),
-            reverseDuration: instant ? Duration.zero : const Duration(milliseconds: 280),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              final key = (child.key as ValueKey<String>?)?.value ?? '';
-              if (key.startsWith('month')) {
-                return _MonthLayer(
-                  child: SlideTransition(
-                    position: Tween(begin: const Offset(0, -1), end: Offset.zero).animate(animation),
-                    child: child,
-                  ),
-                );
-              }
-              return FadeTransition(opacity: animation, child: child);
-            },
-            layoutBuilder: (current, previous) => Stack(
-              fit: StackFit.expand,
-              children: [
-                // the month always slides over the sky, coming and going
-                ...previous.where((w) => !_isMonth(w)),
-                if (current != null && !_isMonth(current)) current,
-                ...previous.where(_isMonth),
-                if (current != null && _isMonth(current)) current,
-              ],
-            ),
+            layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
             child: Stack(
               key: ValueKey(_switchKey(layout)),
               fit: StackFit.expand,
               children: [
                 if (wide) ColoredBox(color: colors.bg),
                 if (wide) PageGlow(phase: model.phase),
-                if (!wide && !fullSky) FrostPage(color: colors.bg),
                 body,
               ],
             ),
@@ -402,8 +412,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       ),
     );
   }
-
-  static bool _isMonth(Widget w) => w is _MonthLayer || (w is KeyedSubtree && w.child is _MonthLayer);
 
   String _switchKey(String layout) {
     if (layout != _layout) {
@@ -416,44 +424,73 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
   /// How far the month has been pulled up past its end, in pixels.
   double _overscroll = 0;
 
+  /// A phone: the sky, and the month that slides down over it.
+  Widget _phone(AppController c, Widget header, SkyClock? clock) {
+    final month = _monthOpen || _month.value > 0;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          // under the open month nothing of the sky is seen
+          offstage: _monthOpen && _month.isCompleted,
+          child: _fullSky(c, header, clock),
+        ),
+        if (month)
+          AnimatedBuilder(
+            animation: _month,
+            child: RepaintBoundary(child: _monthPage(c, header)),
+            builder: (context, page) => FractionalTranslation(translation: Offset(0, _month.value - 1), child: page),
+          ),
+      ],
+    );
+  }
+
   /// The month on a phone: it slides down over the sky; pulling up past its end (or Back, or the bar at the
   /// bottom) returns.
-  Widget _month(AppController c, Widget header) {
+  Widget _monthPage(AppController c, Widget header) {
     void back() {
       _haptic();
       c.setView(HomeView.today);
     }
 
     return PopScope(
-      canPop: false,
+      canPop: !_monthOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) back();
+        if (!didPop && _monthOpen) back();
       },
-      child: Column(
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          header,
-          Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (n) {
-                // pulling up past the end of the month goes back to the sky
-                if (n is OverscrollNotification && n.dragDetails != null && n.overscroll > 0) {
-                  _overscroll += n.overscroll;
-                  if (_overscroll > 80) {
-                    _overscroll = -1e9;
-                    back();
-                  }
-                } else if (n is ScrollStartNotification) {
-                  _overscroll = 0;
-                }
-                return false;
-              },
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: _MonthHost(controller: c, onPick: () => c.setView(HomeView.today)),
+          FrostPage(color: context.colors.bg),
+          // nothing goes through to the sky under it
+          GestureDetector(behavior: HitTestBehavior.opaque, onTap: () {}, excludeFromSemantics: true),
+          Column(
+            children: [
+              header,
+              Expanded(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    // pulling up past the end of the month goes back to the sky
+                    if (n is OverscrollNotification && n.dragDetails != null && n.overscroll > 0) {
+                      _overscroll += n.overscroll;
+                      if (_overscroll > 80) {
+                        _overscroll = -1e9;
+                        back();
+                      }
+                    } else if (n is ScrollStartNotification) {
+                      _overscroll = 0;
+                    }
+                    return false;
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                    child: _MonthHost(controller: c, onPick: () => c.setView(HomeView.today)),
+                  ),
+                ),
               ),
-            ),
+              _MonthFooter(onBack: back, hint: c.on(Feature.hints)),
+            ],
           ),
-          _MonthFooter(onBack: back, hint: c.on(Feature.hints)),
         ],
       ),
     );
@@ -509,26 +546,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
         onTapUp: (details) {
           if (_sheet.value > 0) {
             _settleSheet(false);
-            return;
-          }
-          if (!c.on(Feature.dhikrTap)) return;
-          final size = MediaQuery.sizeOf(context);
-          final land = c.on(Feature.landscape);
-          if (land && TreeInteraction.isTreeHit(details.localPosition, size)) return;
-          final hit = c.tapDhikr();
-          if (hit == null) return;
-          // on the lake the water itself answers; a finished round is lit on the sky wherever it was tapped
-          final water = land && Pond.isWater(details.localPosition, size) && hit == DhikrMilestone.none;
-          if (!water && widget.skyMotion && !MediaQuery.disableAnimationsOf(context)) {
-            DhikrWaterRipples.shared.spawn(details.localPosition, milestone: hit);
-          }
-          switch (hit) {
-            case DhikrMilestone.complete100:
-              Haptics.heavy();
-            case DhikrMilestone.cycle33:
-              Haptics.medium();
-            case DhikrMilestone.none:
-              Haptics.tick();
           }
         },
         child: Listener(
@@ -537,64 +554,68 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
           onPointerMove: (e) => _water(e.localPosition),
           onPointerUp: (_) => Pond.shared.lift(),
           onPointerCancel: (_) => Pond.shared.lift(),
-          child: BackdropGroup(
-            backdropKey: _backdrop,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // another day: its sky fades in over the last one
-                FadeSwap(
-                  value: c.selected.epochDay,
-                  duration: const Duration(milliseconds: 280),
-                  expand: true,
-                  child: NextCard(
-                    model: model,
-                    time: c.time,
-                    mode: SkyMode.full,
-                    clock: clock,
-                    countdownWeight: c.countdownWeight,
-                    countdownSize: c.countdownSize,
-                    countdownFont: c.countdownFont.family,
-                    gold: friday && model.friday,
-                    reveal: _sheet,
-                    options: options,
-                  ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // another day: its sky fades in over the last one
+              FadeSwap(
+                value: c.selected.epochDay,
+                duration: const Duration(milliseconds: 280),
+                expand: true,
+                child: NextCard(
+                  model: model,
+                  time: c.time,
+                  mode: SkyMode.full,
+                  clock: clock,
+                  countdownWeight: c.countdownWeight,
+                  countdownSize: c.countdownSize,
+                  countdownFont: c.countdownFont.family,
+                  gold: friday && model.friday,
+                  reveal: _sheet,
+                  options: options,
                 ),
-                PrayerPulse(
-                  target: model.card?.target,
-                  now: c.now,
-                  // a moment of light when a prayer time comes: it lasts a few seconds
-                  enabled:
-                      widget.skyMotion && !MediaQuery.disableAnimationsOf(context) && c.isToday && c.on(Feature.pulse),
-                ),
-                Column(
-                  children: [
-                    header,
-                    Expanded(
-                      child: Stack(
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(16, 4, 16, 10 + bottomInset),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
+              ),
+              PrayerPulse(
+                target: model.card?.target,
+                now: c.now,
+                // a moment of light when a prayer time comes: it lasts a few seconds
+                enabled:
+                    widget.skyMotion && !MediaQuery.disableAnimationsOf(context) && c.isToday && c.on(Feature.pulse),
+              ),
+              Column(
+                children: [
+                  header,
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(16, 4, 16, 14 + bottomInset),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              FadeTransition(
+                                opacity: fadeOut,
+                                child: DateRow(controller: c, onSky: true, onTapDate: _openMonth),
+                              ),
+                              if (!c.isToday)
                                 FadeTransition(
                                   opacity: fadeOut,
-                                  child: DateRow(controller: c, onSky: true, onTapDate: _openMonth),
-                                ),
-                                if (!c.isToday)
-                                  FadeTransition(
-                                    opacity: fadeOut,
-                                    child: Center(
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(top: 8),
-                                        child: PillButton(label: 'Kthehu te sot', onTap: c.selectToday, onSky: true),
-                                      ),
+                                  child: Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: PillButton(label: 'Kthehu te sot', onTap: c.selectToday, onSky: true),
                                     ),
                                   ),
-                                const Spacer(),
-                                FadeTransition(
-                                  opacity: fadeOut,
+                                ),
+                              const Spacer(),
+                              // the sheet comes up over these: they stay as they are, and can't be reached
+                              ValueListenableBuilder(
+                                valueListenable: _sheetShown,
+                                builder: (context, shown, child) => IgnorePointer(
+                                  ignoring: shown,
+                                  child: ExcludeSemantics(excluding: shown, child: child),
+                                ),
+                                child: RepaintBoundary(
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -606,85 +627,61 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
                                     ],
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                          Positioned(
-                            left: 16,
-                            right: 16,
-                            bottom:
-                                bottomInset +
-                                14 +
-                                (hints ? 44 : 0) +
-                                (nafile != null ? 24 : 0) +
-                                (second != null ? 24 : 0) +
-                                (alarm != null ? 54 : 0) +
-                                (muhasebe ? 56 : 0),
-                            child: FadeTransition(
-                              opacity: fadeOut,
-                              child: Center(
-                                child: DhikrPill(
-                                  state: c.dhikr,
-                                  enabled: c.on(Feature.dhikrTap),
-                                  haptics: c.on(Feature.haptics),
-                                  onSwitchMode: c.nextDhikrMode,
-                                  onReset: c.resetDhikr,
-                                ),
                               ),
-                            ),
+                            ],
                           ),
-                          Positioned.fill(
-                            child: ClipRect(
-                              child: LayoutBuilder(
-                                // the sheet is always laid out, so it is ready (and its height known) for the first
-                                // swipe; it is painted only while open, and moves as one finished picture (drawn
-                                // once, then only moved on each frame of the swipe)
-                                builder: (context, box) => RepaintBoundary(
-                                  child: AnimatedBuilder(
-                                    animation: _sheet,
-                                    child: RepaintBoundary(
-                                      child: _MeasureSize(
-                                        onSize: (size) {
-                                          if (size.height > 0) _sheetSize = size.height;
-                                        },
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment: Alignment.bottomCenter,
-                                          child: SizedBox(
-                                            width: box.maxWidth,
-                                            child: Padding(
-                                              padding: EdgeInsets.only(bottom: bottomInset),
-                                              child: SkyTimesSheet(controller: c),
-                                            ),
+                        ),
+                        Positioned.fill(
+                          child: ClipRect(
+                            child: LayoutBuilder(
+                              // the sheet is always laid out, so it is ready (and its height known) for the first
+                              // swipe; it is painted only while open, and moves as one finished picture (drawn
+                              // once, then only moved on each frame of the swipe)
+                              builder: (context, box) => RepaintBoundary(
+                                child: AnimatedBuilder(
+                                  animation: _sheet,
+                                  child: RepaintBoundary(
+                                    child: Measured(
+                                      onSize: (size) {
+                                        if (size.height > 0) _sheetSize = size.height;
+                                      },
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.bottomCenter,
+                                        child: SizedBox(
+                                          width: box.maxWidth,
+                                          child: Padding(
+                                            padding: EdgeInsets.only(bottom: bottomInset),
+                                            child: SkyTimesSheet(controller: c, moves: _sheet),
                                           ),
                                         ),
                                       ),
                                     ),
-                                    builder: (context, sheet) {
-                                      final v = _sheet.value;
-                                      return Align(
-                                        alignment: Alignment.bottomCenter,
-                                        child: ConstrainedBox(
-                                          constraints: BoxConstraints(maxHeight: box.maxHeight),
-                                          child: Offstage(
-                                            offstage: v == 0,
-                                            child: FractionalTranslation(translation: Offset(0, 1 - v), child: sheet),
-                                          ),
-                                        ),
-                                      );
-                                    },
                                   ),
+                                  builder: (context, sheet) {
+                                    final v = _sheet.value;
+                                    return Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(maxHeight: box.maxHeight),
+                                        child: Offstage(
+                                          offstage: v == 0,
+                                          child: FractionalTranslation(translation: Offset(0, 1 - v), child: sheet),
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -701,41 +698,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     if (!Pond.isWater(p, size) || TreeInteraction.isTreeHit(p, size)) return Pond.shared.lift();
     down ? Pond.shared.touch(p) : Pond.shared.trail(p);
   }
-}
-
-/// Tells [onSize] the size its child was laid out at.
-class _MeasureSize extends SingleChildRenderObjectWidget {
-  const _MeasureSize({required this.onSize, required super.child});
-
-  final ValueChanged<Size> onSize;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderMeasureSize(onSize);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderMeasureSize renderObject) => renderObject.onSize = onSize;
-}
-
-class _RenderMeasureSize extends RenderProxyBox {
-  _RenderMeasureSize(this.onSize);
-
-  ValueChanged<Size> onSize;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    onSize(size);
-  }
-}
-
-/// Marks the month's page, so it always slides over the sky.
-class _MonthLayer extends StatelessWidget {
-  const _MonthLayer({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => child;
 }
 
 /// The month table, built again only when what it shows changes (not on every tick of the clock).
@@ -803,23 +765,6 @@ class _MonthFooter extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A spring that never overshoots its end (the sheet would otherwise bounce past fully open or shut).
-class _ClampedSpring extends Simulation {
-  _ClampedSpring(this.spring, this.target);
-
-  final SpringSimulation spring;
-  final double target;
-
-  @override
-  double x(double time) => spring.isDone(time) ? target : spring.x(time).clamp(0.0, 1.0);
-
-  @override
-  double dx(double time) => spring.isDone(time) ? 0 : spring.dx(time);
-
-  @override
-  bool isDone(double time) => spring.isDone(time);
 }
 
 /// The brand, the city picker and the settings button.

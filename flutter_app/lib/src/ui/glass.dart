@@ -30,6 +30,9 @@ class Shape {
 class FrostHost extends ChangeNotifier {
   ui.Image? _image;
 
+  /// While this allows it, the sky itself is shown as one picture (something slides over it, or covers it).
+  final SnapshotController rest = SnapshotController();
+
   /// From a point of the picture to a point of the screen. It stays true after the sky has made room for a page,
   /// so the glass of the page still shows it.
   Matrix4 _place = Matrix4.identity();
@@ -52,6 +55,7 @@ class FrostHost extends ChangeNotifier {
   void dispose() {
     _image?.dispose();
     _image = null;
+    rest.dispose();
     super.dispose();
   }
 }
@@ -96,7 +100,8 @@ class FrostPage extends StatelessWidget {
 class FrostScope extends InheritedWidget {
   const FrostScope({super.key, required this.host, required super.child});
 
-  final FrostHost host;
+  /// None inside a sheet: what lies on glass is not frosted again.
+  final FrostHost? host;
 
   static FrostHost? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<FrostScope>()?.host;
 
@@ -123,7 +128,7 @@ class Glass extends StatelessWidget {
   final double radius;
   final EdgeInsetsGeometry padding;
 
-  /// A warm edge and a warm light in the glass: Fridays, the rounds of dhikr, the Umrah guide.
+  /// A warm edge and a warm light in the glass: the Umrah guide.
   final bool gold;
   final bool shadow;
 
@@ -148,6 +153,9 @@ class _FrostBox extends SingleChildRenderObjectWidget {
     required this.gold,
     required this.shadow,
     required this.tint,
+    this.moves,
+    this.sheet = false,
+    this.below = 0,
     required super.child,
   });
 
@@ -156,17 +164,30 @@ class _FrostBox extends SingleChildRenderObjectWidget {
   final bool gold, shadow;
   final Color? tint;
 
+  /// Painted again whenever this says so: the glass moves, and the sky behind it stays.
+  final Listenable? moves;
+
+  /// A sheet: a quieter light in the glass, and no sky to show through where there is none.
+  final bool sheet;
+
+  /// How far it goes on below its box (a sheet whose lower corners lie under the edge of the screen).
+  final double below;
+
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderFrost(host, radius, gold, shadow, tint);
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFrost(host, moves, (radius, gold, shadow, tint, sheet, below));
 
   @override
   void updateRenderObject(BuildContext context, _RenderFrost r) => r
     ..host = host
-    ..look = (radius, gold, shadow, tint);
+    ..moves = moves
+    ..look = (radius, gold, shadow, tint, sheet, below);
 }
 
+typedef _Look = (double, bool, bool, Color?, bool, double);
+
 class _RenderFrost extends RenderProxyBox {
-  _RenderFrost(this._host, this._radius, this._gold, this._shadow, this._tint);
+  _RenderFrost(this._host, this._moves, this._look);
 
   FrostHost? _host;
   set host(FrostHost? value) {
@@ -177,15 +198,18 @@ class _RenderFrost extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  double _radius;
-  bool _gold, _shadow;
-  Color? _tint;
-  set look((double, bool, bool, Color?) v) {
-    if (v == (_radius, _gold, _shadow, _tint)) return;
-    _radius = v.$1;
-    _gold = v.$2;
-    _shadow = v.$3;
-    _tint = v.$4;
+  Listenable? _moves;
+  set moves(Listenable? value) {
+    if (value == _moves) return;
+    if (attached) _moves?.removeListener(markNeedsPaint);
+    _moves = value;
+    if (attached) _moves?.addListener(markNeedsPaint);
+  }
+
+  _Look _look;
+  set look(_Look value) {
+    if (value == _look) return;
+    _look = value;
     markNeedsPaint();
   }
 
@@ -193,22 +217,24 @@ class _RenderFrost extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _host?.addListener(markNeedsPaint);
+    _moves?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     _host?.removeListener(markNeedsPaint);
+    _moves?.removeListener(markNeedsPaint);
     super.detach();
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final rect = offset & size;
-    final canvas = context.canvas;
-    final shape = RRect.fromRectAndRadius(rect, Radius.circular(math.min(_radius, size.shortestSide / 2)));
+    final (radius, gold, shadow, tint, sheet, below) = _look;
+    final rect = Rect.fromLTWH(offset.dx, offset.dy, size.width, size.height + below);
+    final shape = RRect.fromRectAndRadius(rect, Radius.circular(math.min(radius, rect.shortestSide / 2)));
     final host = _host, image = host?.image;
     final sky = image == null ? null : _skyShader(image, host!._place, offset);
-    paintGlass(canvas, shape, sky: sky, gold: _gold, shadow: _shadow, tint: _tint);
+    paintGlass(context.canvas, shape, sky: sky, gold: gold, shadow: shadow, tint: tint, sheet: sheet);
     super.paint(context, offset);
   }
 
@@ -222,6 +248,15 @@ class _RenderFrost extends RenderProxyBox {
     return ui.ImageShader(image, TileMode.clamp, TileMode.clamp, m.storage, filterQuality: FilterQuality.medium);
   }
 }
+
+// saturate(1.35): the blurred sky keeps its colour instead of turning grey
+const double _s = 1.35;
+const ui.ColorFilter kVivid = ui.ColorFilter.matrix(<double>[
+  .2126 * (1 - _s) + _s, .7152 * (1 - _s), .0722 * (1 - _s), 0, 0, //
+  .2126 * (1 - _s), .7152 * (1 - _s) + _s, .0722 * (1 - _s), 0, 0,
+  .2126 * (1 - _s), .7152 * (1 - _s), .0722 * (1 - _s) + _s, 0, 0,
+  0, 0, 0, 1, 0,
+]);
 
 /// A tile of fine grain, the same on every start: what makes the glass look sanded and not wet.
 final ui.Image _grain = () {
@@ -251,7 +286,15 @@ final ui.Image _grain = () {
 const Color _goldLight = Color(0xFFF4D58D);
 
 /// Draws the glass itself: its shadow, the [sky] blurred in it (or a tint in its place), the light and the edge.
-void paintGlass(Canvas canvas, RRect shape, {ui.Shader? sky, bool gold = false, bool shadow = true, Color? tint}) {
+void paintGlass(
+  Canvas canvas,
+  RRect shape, {
+  ui.Shader? sky,
+  bool gold = false,
+  bool shadow = true,
+  Color? tint,
+  bool sheet = false,
+}) {
   final rect = shape.outerRect;
   if (rect.isEmpty) return;
   if (shadow && sky != null) {
@@ -263,8 +306,10 @@ void paintGlass(Canvas canvas, RRect shape, {ui.Shader? sky, bool gold = false, 
     );
   }
   if (sky != null) canvas.drawRRect(shape, Paint()..shader = sky);
+  // where there is no sky to show, a sheet is dark by itself
+  if (sheet && sky == null) canvas.drawRRect(shape, Paint()..color = const Color(0xFF0C1222));
   // a little shade under the light, so white letters stay clear over the brightest cloud
-  if (sky != null) canvas.drawRRect(shape, Paint()..color = const Color(0x2E0C1630));
+  if (sky != null && !sheet) canvas.drawRRect(shape, Paint()..color = const Color(0x2E0C1630));
   if (tint != null) canvas.drawRRect(shape, Paint()..color = tint);
   // light falls in from the top left
   final warm = gold ? _goldLight : const Color(0xFFFFFFFF);
@@ -275,9 +320,9 @@ void paintGlass(Canvas canvas, RRect shape, {ui.Shader? sky, bool gold = false, 
         rect.topLeft,
         Offset(rect.left + rect.width * .55, rect.bottom + rect.height * .25),
         [
-          warm.withValues(alpha: gold ? .34 : .27),
-          warm.withValues(alpha: gold ? .20 : .14),
-          warm.withValues(alpha: gold ? .15 : .10),
+          warm.withValues(alpha: gold ? .34 : (sheet ? .15 : .27)),
+          warm.withValues(alpha: gold ? .20 : (sheet ? .07 : .14)),
+          warm.withValues(alpha: gold ? .15 : (sheet ? .04 : .10)),
         ],
         const [0, .5, 1],
       ),
@@ -313,100 +358,58 @@ void paintGlassEdge(Canvas canvas, RRect shape, {bool gold = false}) {
   );
 }
 
-/// The same glass for what moves over the sky or over a page (the sheets): it blurs live what is behind it.
+/// The same glass for what slides over the sky (the prayer times, the sheets), under a dark tint so what is on it reads
+/// over any sky.
 ///
-/// [live] blurs; without it (while the glass fades out, where a blur can't see the sky) the same glass is drawn as a
-/// denser tint. Glass under a [BackdropGroup] shares one picture of the sky with the other glass there.
-class FrostedGlass extends StatelessWidget {
-  const FrostedGlass({
+/// It shows the sky blurred beforehand, too, held in its place while the glass moves over it: on a frame of a slide
+/// only this one shape is painted again, and what lies on the glass is only put somewhere else.
+class SheetGlass extends StatelessWidget {
+  const SheetGlass({
     super.key,
     required this.child,
-    this.live = true,
+    this.moves,
     this.radius = Shape.sheet,
-    this.sigma = 22,
     this.padding = EdgeInsets.zero,
-    this.gold = false,
     this.tint = const Color(0x8C0A0F22),
     this.top = false,
   });
 
   final Widget child;
-  final bool live;
 
-  /// A colour laid under the glass's light wash, so what is on it reads over any sky.
-  final Color? tint;
+  /// What moves it.
+  final Listenable? moves;
   final double radius;
-  final double sigma;
   final EdgeInsetsGeometry padding;
-  final bool gold;
+  final Color tint;
 
   /// Only the top corners are round: a sheet that stands on the bottom edge of the screen.
   final bool top;
 
-  // saturate(1.35): the blurred sky behind the glass keeps its colour instead of turning grey
-  static const double _s = 1.35;
-  static const ui.ColorFilter vivid = ui.ColorFilter.matrix(<double>[
-    .2126 * (1 - _s) + _s, .7152 * (1 - _s), .0722 * (1 - _s), 0, 0, //
-    .2126 * (1 - _s), .7152 * (1 - _s) + _s, .0722 * (1 - _s), 0, 0,
-    .2126 * (1 - _s), .7152 * (1 - _s), .0722 * (1 - _s) + _s, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
-
   @override
-  Widget build(BuildContext context) {
-    final r = Radius.circular(radius);
-    return ClipRRect(
-      borderRadius: top ? BorderRadius.vertical(top: r) : BorderRadius.all(r),
-      child: BackdropFilter.grouped(
-        enabled: live,
-        filter: ui.ImageFilter.compose(
-          outer: vivid,
-          inner: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      Positioned.fill(
+        child: RepaintBoundary(
+          child: _FrostBox(
+            host: FrostScope.maybeOf(context),
+            radius: radius,
+            gold: false,
+            shadow: true,
+            tint: tint,
+            moves: moves,
+            sheet: true,
+            below: top ? radius + 2 : 0,
+            child: const SizedBox.expand(),
+          ),
         ),
-        child: CustomPaint(
-          painter: _SheetGlassPainter(radius: radius, gold: gold, tint: tint, live: live, top: top),
+      ),
+      RepaintBoundary(
+        child: FrostScope(
+          host: null,
           child: Padding(padding: padding, child: child),
         ),
       ),
-    );
-  }
-}
-
-class _SheetGlassPainter extends CustomPainter {
-  const _SheetGlassPainter({
-    required this.radius,
-    required this.gold,
-    required this.tint,
-    required this.live,
-    required this.top,
-  });
-
-  final double radius;
-  final bool gold, live, top;
-  final Color? tint;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // a sheet standing on the bottom edge: its lower corners and edge lie below the screen
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height + (top ? radius + 2 : 0));
-    final shape = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-    final under = tint ?? const Color(0x00000000);
-    // without the blur, a soft dark wash stands in for it
-    canvas.drawRRect(shape, Paint()..color = live ? under : Color.alphaBlend(under, const Color(0xE60A0F20)));
-    canvas.drawRRect(
-      shape,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          rect.topLeft,
-          Offset(rect.width * .7, rect.height),
-          const [Color(0x26FFFFFF), Color(0x12FFFFFF), Color(0x0AFFFFFF)],
-          const [0, .45, 1],
-        ),
-    );
-    paintGlassEdge(canvas, shape, gold: gold);
-  }
-
-  @override
-  bool shouldRepaint(_SheetGlassPainter old) =>
-      old.radius != radius || old.gold != gold || old.tint != tint || old.live != live || old.top != top;
+    ],
+  );
 }

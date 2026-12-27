@@ -1,20 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../state/app_controller.dart';
-import 'dhikr.dart';
 import 'glass.dart';
 import 'haptics.dart';
+import 'sheet.dart';
 import 'text.dart';
 import 'widgets.dart';
 
 class _UmrahStep {
-  const _UmrahStep({required this.id, required this.title, required this.detail, this.launchMode, this.launchLabel});
+  const _UmrahStep({required this.id, required this.title, required this.detail});
 
   final String id;
   final String title;
   final String detail;
-  final DhikrMode? launchMode;
-  final String? launchLabel;
 }
 
 class _UmrahDua {
@@ -53,8 +51,6 @@ const List<_UmrahStep> _umrahSteps = [
     id: 'tawaf',
     title: '4. Tavafi — 7 rrethe rreth Qabes',
     detail: 'Filloni te vija e Haxherul Esvedit (drita e gjelbër), duke e mbajtur Qaben në krahun e majtë.',
-    launchMode: DhikrMode.tawaf,
-    launchLabel: 'Hap numëruesin e Tavafit (1–7)',
   ),
   _UmrahStep(
     id: 'zemzem',
@@ -65,8 +61,6 @@ const List<_UmrahStep> _umrahSteps = [
     id: 'sai',
     title: '6. Saji — 7 xhiro mes Safasë dhe Merves',
     detail: 'Filloni te Safaja dhe përfundoni te Merveja (numrat tek: Safa → Merve, numrat çift: Merve → Safa).',
-    launchMode: DhikrMode.sai,
-    launchLabel: 'Hap numëruesin e Sajit (1–7)',
   ),
   _UmrahStep(
     id: 'halk',
@@ -166,90 +160,75 @@ class _UmrahGuideSheetState extends State<_UmrahGuideSheet> {
     final c = widget.controller;
     final bottom = MediaQuery.paddingOf(context).bottom;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.84,
-      minChildSize: 0.50,
-      maxChildSize: 0.94,
-      expand: false,
-      builder: (context, scroll) {
-        return ListenableBuilder(
-          listenable: c.settingsVersion,
-          builder: (context, _) {
-            final done = c.umrahStepsDone;
-            return GlassSheet(
-              title: 'Udhëzuesi i Umres',
-              subtitle: 'Punon 100% pa internet · Mekë & Medinë',
-              fill: true,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _TabPill(
-                            label: 'Hapat (${done.length}/${_umrahSteps.length})',
-                            selected: _tab == _UmrahTab.steps,
-                            onTap: () => setState(() => _tab = _UmrahTab.steps),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _TabPill(
-                            label: 'Duatë (${_umrahDuas.length})',
-                            selected: _tab == _UmrahTab.duas,
-                            onTap: () => setState(() => _tab = _UmrahTab.duas),
-                          ),
-                        ),
-                      ],
+    return ListenableBuilder(
+      listenable: c.settingsVersion,
+      builder: (context, _) {
+        final done = c.umrahStepsDone;
+        return GlassSheet(
+          title: 'Udhëzuesi i Umres',
+          subtitle: 'Punon 100% pa internet · Mekë & Medinë',
+          fill: true,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _TabPill(
+                        label: 'Hapat (${done.length}/${_umrahSteps.length})',
+                        selected: _tab == _UmrahTab.steps,
+                        onTap: () => setState(() => _tab = _UmrahTab.steps),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      controller: scroll,
-                      padding: EdgeInsets.fromLTRB(20, 2, 20, 20 + bottom),
-                      children: [
-                        if (_tab == _UmrahTab.steps) ...[
-                          for (final step in _umrahSteps)
-                            _StepCard(
-                              step: step,
-                              checked: done.contains(step.id),
-                              onToggle: () {
-                                Haptics.tick();
-                                c.toggleUmrahStep(step.id);
-                              },
-                              onLaunchMode: step.launchMode == null
-                                  ? null
-                                  : () {
-                                      Haptics.light();
-                                      c.setDhikrMode(step.launchMode!);
-                                      Navigator.of(context).pop();
-                                    },
-                            ),
-                          if (done.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Center(
-                              child: PillButton(
-                                label: 'Rifillo listën e hapave',
-                                onSky: true,
-                                fontSize: 13,
-                                onTap: () {
-                                  Haptics.tick();
-                                  c.resetUmrahSteps();
-                                },
-                              ),
-                            ),
-                          ],
-                        ] else ...[
-                          for (final dua in _umrahDuas) _DuaCard(dua: dua),
-                        ],
-                      ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _TabPill(
+                        label: 'Duatë (${_umrahDuas.length})',
+                        selected: _tab == _UmrahTab.duas,
+                        onTap: () => setState(() => _tab = _UmrahTab.duas),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            );
-          },
+              Expanded(
+                child: ListView(
+                  controller: SheetScope.scrollOf(context),
+                  padding: EdgeInsets.fromLTRB(20, 2, 20, 20 + bottom),
+                  children: [
+                    if (_tab == _UmrahTab.steps) ...[
+                      for (final step in _umrahSteps)
+                        _StepCard(
+                          step: step,
+                          checked: done.contains(step.id),
+                          onToggle: () {
+                            Haptics.tick();
+                            c.toggleUmrahStep(step.id);
+                          },
+                        ),
+                      if (done.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Center(
+                          child: PillButton(
+                            label: 'Rifillo listën e hapave',
+                            onSky: true,
+                            fontSize: 13,
+                            onTap: () {
+                              Haptics.tick();
+                              c.resetUmrahSteps();
+                            },
+                          ),
+                        ),
+                      ],
+                    ] else ...[
+                      for (final dua in _umrahDuas) _DuaCard(dua: dua),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -292,12 +271,11 @@ class _TabPill extends StatelessWidget {
 }
 
 class _StepCard extends StatelessWidget {
-  const _StepCard({required this.step, required this.checked, required this.onToggle, this.onLaunchMode});
+  const _StepCard({required this.step, required this.checked, required this.onToggle});
 
   final _UmrahStep step;
   final bool checked;
   final VoidCallback onToggle;
-  final VoidCallback? onLaunchMode;
 
   @override
   Widget build(BuildContext context) {
@@ -361,26 +339,6 @@ class _StepCard extends StatelessWidget {
               ),
             ),
           ),
-          if (onLaunchMode != null && step.launchLabel != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(48, 0, 14, 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Tap(
-                  onTap: onLaunchMode!,
-                  label: step.launchLabel!,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0x24F5D27E),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: const Color(0x66F5D27E)),
-                    ),
-                    child: Text(step.launchLabel!, style: vt(12, 750, color: const Color(0xFFFFE6A8), height: 1.25)),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );

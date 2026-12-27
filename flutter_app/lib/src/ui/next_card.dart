@@ -12,23 +12,6 @@ import 'widgets.dart';
 
 const Color _white = Color(0xFFFFFFFF);
 
-const List<Shadow> _introShadow = [
-  Shadow(color: Color(0x38000000), offset: Offset(0, 1), blurRadius: 2),
-  Shadow(color: Color(0x47000000), offset: Offset(0, 1), blurRadius: 10),
-];
-const List<Shadow> _nameShadow = [
-  Shadow(color: Color(0x2E000000), offset: Offset(0, 1), blurRadius: 3),
-  Shadow(color: Color(0x38000000), offset: Offset(0, 2), blurRadius: 16),
-];
-const List<Shadow> _countShadow = [
-  Shadow(color: Color(0x38000000), offset: Offset(0, 2), blurRadius: 24),
-  Shadow(color: Color(0x1F000000), offset: Offset(0, 1), blurRadius: 2),
-];
-const List<Shadow> _countShadowFull = [
-  Shadow(color: Color(0x47000000), offset: Offset(0, 2), blurRadius: 30),
-  Shadow(color: Color(0x29000000), offset: Offset(0, 1), blurRadius: 3),
-];
-
 /// The "next prayer" card: the sky with the prayer's name, time and a big countdown.
 class NextCard extends StatelessWidget {
   const NextCard({
@@ -97,14 +80,7 @@ class NextCard extends StatelessWidget {
     };
     return Semantics(
       liveRegion: true,
-      child: SkyCard(
-        model: model,
-        mode: mode,
-        clock: clock,
-        options: options,
-        now: () => time.value,
-        child: content,
-      ),
+      child: SkyCard(model: model, mode: mode, clock: clock, options: options, now: () => time.value, child: content),
     );
   }
 }
@@ -126,7 +102,7 @@ class _Intro extends StatelessWidget {
         color: _white,
         ls: full ? .16 : .12,
         opacity: card.forbidden ? 1 : .9,
-        shadows: _introShadow,
+        shadows: kSkyShadow,
       ),
     );
     final row = card.forbidden
@@ -166,7 +142,7 @@ class _NameAndTime extends StatelessWidget {
         color: _white,
         ls: -.02,
         height: 1.15,
-        shadows: _nameShadow,
+        shadows: kSkyShadow,
       ),
     );
     final time = Glass(
@@ -321,9 +297,7 @@ class CountdownNumber extends StatelessWidget {
       color: color ?? _white,
       ls: family == null ? (full ? -.03 : -.025) : 0,
       height: 1,
-      shadows: gold
-          ? const [Shadow(color: Color(0x66E9C46A), blurRadius: 18)]
-          : (full ? _countShadowFull : _countShadow),
+      shadows: gold ? null : kSkyShadow,
     );
     if (family != null) {
       base = base.copyWith(
@@ -335,11 +309,7 @@ class CountdownNumber extends StatelessWidget {
       base = base.copyWith(fontFamily: DefaultTextStyle.of(context).style.fontFamily);
     }
     final scaler = MediaQuery.textScalerOf(context);
-    final small = base.copyWith(
-      fontSize: size * secondsScale,
-      letterSpacing: (base.letterSpacing ?? 0) * secondsScale,
-      shadows: gold ? base.shadows : (full ? _countShadow : null),
-    );
+    final small = base.copyWith(fontSize: size * secondsScale, letterSpacing: (base.letterSpacing ?? 0) * secondsScale);
     final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : fade;
     Widget digits(String part, TextStyle style) {
       final cell = _widestDigit(style, scaler);
@@ -457,10 +427,7 @@ class _FadeDigitState extends State<_FadeDigit> with SingleTickerProviderStateMi
         children: [
           // Anchors the alphabetic baseline permanently so sliding transitions
           // never jitter or vertically displace neighboring digits or the row.
-          Opacity(
-            opacity: 0,
-            child: _text('8'),
-          ),
+          Opacity(opacity: 0, child: _text('8')),
           if (old != null)
             SlideTransition(
               position: _outSlide,

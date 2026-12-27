@@ -8,7 +8,6 @@ import '../logic/cities.dart';
 import '../logic/day.dart';
 import '../logic/muhasebe.dart';
 import '../logic/prayer.dart';
-import '../ui/dhikr.dart';
 import 'muhasebe_store.dart';
 import 'notification_service.dart';
 
@@ -62,12 +61,7 @@ enum Feature {
   tips('Këshillat e ditës', 'Dy këshilla për çdo ditë, nën vaktet.', true),
   hints('Udhëzimi i rrëshqitjes', '„Rrëshqit lart për vaktet“ në fund të ekranit.', true),
   pulse('Drita kur hyn vakti', 'Një valë e butë drite kur vjen koha e namazit.', true),
-  dhikrTap(
-    'Dhikër me prekje',
-    'Prekni hapësirën boshe në ekran për të numëruar tesbihun (33×3); prekni shiritin për ta ndërruar, mbani shtypur për zero.',
-    true,
-  ),
-  haptics('Dridhja e lehtë', 'Një dridhje e vogël kur ndryshon dita.', true);
+  haptics('Dridhja e lehtë', 'Një dridhje e vogël kur prekni diçka.', true);
 
   const Feature(this.title, this.hint, this.byDefault);
 
@@ -145,23 +139,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     selected = today;
     cursorY = today.y;
     cursorM = today.m;
-    final savedMode = DhikrMode.values.firstWhere(
-      (m) => m.name == prefs.getString(_kDhikrMode),
-      orElse: () => DhikrMode.tesbih,
-    );
-    final savedDay = prefs.getInt(_kDhikrDay);
-    final savedCount = (prefs.getInt(_kDhikrCount) ?? 0).clamp(0, 999999);
-    final savedDaily = savedDay == today.epochDay ? (prefs.getInt(_kDhikrDaily) ?? 0).clamp(0, 999999) : 0;
     umrahStepsDone = (prefs.getStringList(_kUmrahSteps) ?? const []).toSet();
-    dhikr = ValueNotifier<DhikrSnapshot>(
-      DhikrSnapshot(
-        mode: savedMode,
-        count: savedCount,
-        dailyTotal: savedDaily,
-        revision: 0,
-        milestone: DhikrMilestone.none,
-      ),
-    );
     _recompute();
     WidgetsBinding.instance.addObserver(this);
     NotificationService.syncWidgetSchedule(city: city, nowUtcMs: now);
@@ -190,10 +168,6 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   static const _kCountSize = 'countdownSize';
   static const _kNotifEnabled = 'notif_enabled';
   static const _kNotifBefore = 'notif_before_min';
-  static const _kDhikrMode = 'dhikr_mode';
-  static const _kDhikrCount = 'dhikr_count';
-  static const _kDhikrDaily = 'dhikr_daily';
-  static const _kDhikrDay = 'dhikr_day';
   static const _kUmrahSteps = 'umrah_steps';
 
   static const List<int> alarmChoices = [15, 30, 45, 60];
@@ -270,9 +244,6 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   /// The moment shown ([viewNow]), every second: only the countdowns listen to it.
   ValueListenable<int> get time => _time;
   late final ValueNotifier<int> _time = ValueNotifier<int>(viewNow);
-
-  /// Home-screen tap dhikr state (listened to only by [DhikrPill], never rebuilds the sky).
-  late final ValueNotifier<DhikrSnapshot> dhikr;
 
   /// Completed checklist step IDs in the offline Umrah guide.
   late Set<String> umrahStepsDone;
@@ -394,19 +365,6 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     if (t != today) {
       final wasToday = selected == today;
       today = t;
-      // Reset daily dhikr total cleanly at Kosovo midnight
-      final cur = dhikr.value;
-      if (cur.dailyTotal != 0) {
-        dhikr.value = DhikrSnapshot(
-          mode: cur.mode,
-          count: cur.count,
-          dailyTotal: 0,
-          revision: cur.revision,
-          milestone: DhikrMilestone.none,
-        );
-        _prefs.setInt(_kDhikrDaily, 0);
-        _prefs.setInt(_kDhikrDay, today.epochDay);
-      }
       if (wasToday) {
         selected = t;
         cursorY = t.y;
@@ -442,7 +400,6 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     lookNotifier.dispose();
     settingsVersion.dispose();
     _time.dispose();
-    dhikr.dispose();
     super.dispose();
   }
 
@@ -618,79 +575,6 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     cursorY = index ~/ 12;
     cursorM = index % 12 + 1;
     notifyListeners();
-  }
-
-  static const int _ritualGuardMs = 2000;
-  int _lastRitualTapMs = -10000;
-
-  /// Counts +1 dhikr or ritual tap, persists state, and returns the milestone reached.
-  /// Returns `null` if ignored by the ~2s anti-double-tap guard during Tawaf / Sa'i.
-  DhikrMilestone? tapDhikr({int? nowMs}) {
-    final cur = dhikr.value;
-    if (cur.mode.isRitual) {
-      final t = nowMs ?? DateTime.now().millisecondsSinceEpoch;
-      if (cur.count > 0 && t - _lastRitualTapMs < _ritualGuardMs) {
-        return null;
-      }
-      _lastRitualTapMs = t;
-    }
-    final next = cur.incremented();
-    dhikr.value = next;
-    _persistDhikr(next);
-    return next.milestone;
-  }
-
-  /// Directly selects a specific dhikr/ritual mode (e.g. launching Tawaf or Sa'i from the Umrah guide).
-  void setDhikrMode(DhikrMode mode) {
-    final cur = dhikr.value;
-    _lastRitualTapMs = -10000;
-    final next = DhikrSnapshot(
-      mode: mode,
-      count: cur.mode == mode ? cur.count : 0,
-      dailyTotal: cur.dailyTotal,
-      revision: cur.revision + 1,
-      milestone: DhikrMilestone.none,
-    );
-    dhikr.value = next;
-    _persistDhikr(next);
-  }
-
-  /// Cycles to the next dhikr mode (Tesbih → Estagfirullah → Salavat → Dhikër → Tavafi → Saji).
-  void nextDhikrMode() {
-    final cur = dhikr.value;
-    _lastRitualTapMs = -10000;
-    final next = DhikrSnapshot(
-      mode: cur.mode.next,
-      count: 0,
-      dailyTotal: cur.dailyTotal,
-      revision: cur.revision + 1,
-      milestone: DhikrMilestone.none,
-    );
-    dhikr.value = next;
-    _persistDhikr(next);
-  }
-
-  /// Resets the active dhikr/ritual cycle count to 0, preserving today's cumulative total.
-  void resetDhikr() {
-    final cur = dhikr.value;
-    _lastRitualTapMs = -10000;
-    final next = DhikrSnapshot(
-      mode: cur.mode,
-      count: 0,
-      dailyTotal: cur.dailyTotal,
-      revision: cur.revision + 1,
-      milestone: DhikrMilestone.none,
-      wasReset: true,
-    );
-    dhikr.value = next;
-    _persistDhikr(next);
-  }
-
-  void _persistDhikr(DhikrSnapshot s) {
-    _prefs.setString(_kDhikrMode, s.mode.name);
-    _prefs.setInt(_kDhikrCount, s.count);
-    _prefs.setInt(_kDhikrDaily, s.dailyTotal);
-    _prefs.setInt(_kDhikrDay, today.epochDay);
   }
 
   /// Toggles an Umrah checklist step and persists it offline.
