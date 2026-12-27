@@ -1,9 +1,6 @@
-// Draws every app icon from one design (uses local Chrome/Edge via CDP or Playwright):
+// Generates every app icon from the Dawn Mihrab Arch master (flutter_app/tool/icon-master-1024.png)
+// using local Chrome/Edge via CDP or Playwright:
 //   node flutter_app/tool/gen_icons.mjs
-//
-// The logo: a serene, minimalist human silhouette in sujood (prostration) sculpted in luminous
-// pearl-ivory and warm champagne-gold, resting on a dark reflective horizon plane against a deep
-// twilight emerald-teal atmospheric backdrop.
 //
 // Writes:
 //   icons/favicon.svg, icons/icon-192.png, icons/icon-512.png, icons/icon-maskable-512.png, icons/apple-touch-icon.png
@@ -12,61 +9,47 @@
 //   flutter_app/android/app/src/main/res/mipmap-*/ic_launcher_foreground.png  (adaptive icon foreground, 108dp)
 //   flutter_app/android/app/src/main/res/mipmap-*/ic_launcher.png             (Android 7 and older, 48dp)
 import { spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const toolDir = dirname(fileURLToPath(import.meta.url));
+const root = resolve(toolDir, "../..");
 const res = resolve(root, "flutter_app/android/app/src/main/res");
+const masterDataUrl = `data:image/png;base64,${readFileSync(resolve(toolDir, "icon-master-1024.png")).toString("base64")}`;
 
-// Minimalist sujood (prostration) silhouette facing right in 512x512 space, resting on y = 358.
-export const BODY_PATH =
-  "M 96 356 C 90 356, 88 347, 95 343 L 146 322 C 145 282, 152 240, 174 214 C 192 193, 218 190, 242 204 C 278 224, 312 256, 338 292 C 344 300, 341 310, 332 313 C 320 317, 310 326, 314 337 C 318 345, 332 344, 342 347 C 348 349, 349 358, 340 358 L 296 358 C 286 358, 281 350, 284 340 L 293 310 C 272 288, 242 268, 216 264 C 202 262, 195 272, 198 290 L 206 342 C 208 352, 202 358, 190 358 L 96 358 Z";
-export const BACK_RIM_PATH =
-  "M 174 214 C 192 193, 218 190, 242 204 C 278 224, 312 256, 338 292";
+/** Pure vector Dawn Mihrab Arch SVG for crisp small browser favicons. */
+export function buildFaviconSvg(size = 64) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512"><defs><linearGradient id="wallBg" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0%" stop-color="#132430"/><stop offset="76%" stop-color="#0E1B24"/><stop offset="100%" stop-color="#0A131A"/></linearGradient><linearGradient id="dawnSky" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0%" stop-color="#1C344C"/><stop offset="28%" stop-color="#3F4D63"/><stop offset="56%" stop-color="#9E7B6E"/><stop offset="82%" stop-color="#E8B882"/><stop offset="100%" stop-color="#FFF0C2"/></linearGradient><radialGradient id="thresholdGlow" cx="0.5" cy="0.78" r="0.36"><stop offset="0%" stop-color="#FFF3C8" stop-opacity="0.95"/><stop offset="45%" stop-color="#E8B57A" stop-opacity="0.36"/><stop offset="100%" stop-color="#0A131A" stop-opacity="0"/></radialGradient><linearGradient id="floorSpill" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0%" stop-color="#F6D59B" stop-opacity="0.58"/><stop offset="48%" stop-color="#C89564" stop-opacity="0.22"/><stop offset="100%" stop-color="#0A131A" stop-opacity="0"/></linearGradient><linearGradient id="archFrame" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0%" stop-color="#283F4F"/><stop offset="50%" stop-color="#1B2E3B"/><stop offset="100%" stop-color="#101D26"/></linearGradient><linearGradient id="innerLit" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0%" stop-color="#536B7E" stop-opacity="0.45"/><stop offset="65%" stop-color="#D9A878" stop-opacity="0.55"/><stop offset="100%" stop-color="#FFE8B3" stop-opacity="0.82"/></linearGradient><linearGradient id="frameEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.06"/><stop offset="100%" stop-color="#F5D398" stop-opacity="0.14"/></linearGradient><clipPath id="cardClip"><rect width="512" height="512" rx="115.2"/></clipPath></defs><g clip-path="url(#cardClip)"><rect width="512" height="512" fill="url(#wallBg)"/><rect x="0" y="398" width="512" height="114" fill="#0B151D"/><path d="M 138 398 L 138 202 C 138 140, 188 98, 256 72 C 324 98, 374 140, 374 202 L 374 398 Z" fill="url(#archFrame)" stroke="#324D60" stroke-width="2"/><path d="M 158 398 L 158 214 C 158 156, 200 116, 256 92 C 312 116, 354 156, 354 214 L 354 398 Z" fill="#0B161F"/><path d="M 182 398 L 182 238 L 194 225 C 176 180, 200 134, 256 108 C 312 134, 336 180, 318 225 L 330 238 L 330 398 Z" fill="url(#dawnSky)"/><path d="M 182 398 L 182 238 L 194 225 C 176 180, 200 134, 256 108 C 312 134, 336 180, 318 225 L 330 238 L 330 398" fill="none" stroke="url(#innerLit)" stroke-width="3.5" stroke-linejoin="round"/><polygon points="182,398 330,398 432,512 80,512" fill="url(#floorSpill)"/><rect width="512" height="512" fill="url(#thresholdGlow)"/><path d="M 251 154 C 238 159, 232 174, 238 187 C 244 200, 259 206, 273 200 C 277 198, 281 195, 283 191 C 273 195, 260 192, 253 182 C 246 172, 247 161, 251 154 Z" fill="#FFF7E2"/></g><rect x="1.25" y="1.25" width="509.5" height="509.5" rx="114.45" fill="none" stroke="url(#frameEdge)" stroke-width="2.5"/></svg>`;
+}
 
 /**
- * Generates the SVG for Vaktet's icon.
+ * Wraps the 1024x1024 Dawn Mihrab Arch master artwork for each target icon mask/layout mode.
  * @param {number} size Output pixel size
  * @param {"square"|"full"|"maskable"|"background"|"foreground"} mode Layout/mask mode
  */
 export function buildIconSvg(size, mode = "square") {
   const S = 512;
-  const isAdaptive = mode === "background" || mode === "foreground";
-  const isMaskable = mode === "maskable";
+  if (mode === "background") {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${S} ${S}"><defs><linearGradient id="bg" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0%" stop-color="#101E27"/><stop offset="60%" stop-color="#0F1C24"/><stop offset="100%" stop-color="#111B25"/></linearGradient></defs><rect width="${S}" height="${S}" fill="url(#bg)"/></svg>`;
+  }
+
   const rx = mode === "square" ? S * 0.225 : 0;
+  const scale = mode === "foreground" ? 0.72 : mode === "maskable" ? 0.88 : 1.0;
+  const inner = S * scale;
+  const pad = (S - inner) / 2;
 
-  const figScale = isAdaptive ? 0.72 : isMaskable ? 0.88 : 1.04;
-  const figTx = 256 - 252 * figScale;
-  const figTy = isAdaptive ? 268 - 290 * figScale : isMaskable ? 266 - 290 * figScale : 268 - 290 * figScale;
-  const horizonY = figTy + 358 * figScale;
-
-  const defs = `<linearGradient id="darkSky" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0%" stop-color="#0D2230"/><stop offset="48%" stop-color="#11323E"/><stop offset="100%" stop-color="#0A2029"/></linearGradient><radialGradient id="overheadGlow" cx="0.54" cy="${((horizonY - 145 * figScale) / S).toFixed(3)}" r="0.60"><stop offset="0%" stop-color="#FFE4A0" stop-opacity="0.28"/><stop offset="32%" stop-color="#48B8A6" stop-opacity="0.24"/><stop offset="72%" stop-color="#1A5463" stop-opacity="0.10"/><stop offset="100%" stop-color="#0A2029" stop-opacity="0"/></radialGradient><radialGradient id="horizonGlow" cx="0.50" cy="${(horizonY / S).toFixed(3)}" r="0.46"><stop offset="0%" stop-color="#FFE6AC" stop-opacity="0.26"/><stop offset="50%" stop-color="#3BA89A" stop-opacity="0.12"/><stop offset="100%" stop-color="#0A2029" stop-opacity="0"/></radialGradient><linearGradient id="groundGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#091C25"/><stop offset="45%" stop-color="#06141C"/><stop offset="100%" stop-color="#040D13"/></linearGradient><radialGradient id="floorReflect" cx="0.5" cy="0" r="0.65"><stop offset="0%" stop-color="#FFE8B2" stop-opacity="0.28"/><stop offset="45%" stop-color="#4CC0B0" stop-opacity="0.11"/><stop offset="100%" stop-color="#040D13" stop-opacity="0"/></radialGradient><linearGradient id="horizonLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#6DD5C5" stop-opacity="0"/><stop offset="18%" stop-color="#6DD5C5" stop-opacity="0.32"/><stop offset="50%" stop-color="#FFE9B5" stop-opacity="0.88"/><stop offset="82%" stop-color="#6DD5C5" stop-opacity="0.32"/><stop offset="100%" stop-color="#6DD5C5" stop-opacity="0"/></linearGradient><linearGradient id="lightBody" x1="0.80" y1="0.04" x2="0.18" y2="1"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="34%" stop-color="#FFF7E6"/><stop offset="72%" stop-color="#F1D499"/><stop offset="100%" stop-color="#C99E57"/></linearGradient><radialGradient id="lightHead" cx="0.62" cy="0.28" r="0.76"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="48%" stop-color="#FFF6E2"/><stop offset="100%" stop-color="#DFB872"/></radialGradient><linearGradient id="topHighlight" x1="0" y1="0" x2="1" y2="0.65"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.35"/><stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.98"/><stop offset="100%" stop-color="#FFF2CC" stop-opacity="0.45"/></linearGradient><linearGradient id="mirrorFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFEEC4" stop-opacity="0.24"/><stop offset="45%" stop-color="#8ADCC8" stop-opacity="0.06"/><stop offset="100%" stop-color="#040D13" stop-opacity="0"/></linearGradient><linearGradient id="frameEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/><stop offset="30%" stop-color="#FFFFFF" stop-opacity="0.05"/><stop offset="75%" stop-color="#6DD5C5" stop-opacity="0.05"/><stop offset="100%" stop-color="#6DD5C5" stop-opacity="0.18"/></linearGradient><filter id="figShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#020A0E" flood-opacity="0.58"/></filter><filter id="figGlow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="12"/></filter><filter id="reflectBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4.5"/></filter><clipPath id="cardClip"><rect width="${S}" height="${S}" rx="${rx}"/></clipPath><clipPath id="groundClip"><rect x="0" y="${horizonY.toFixed(1)}" width="${S}" height="${(S - horizonY).toFixed(1)}"/></clipPath>`;
-
-  const bgLayer = `<rect width="${S}" height="${S}" fill="url(#darkSky)"/><rect width="${S}" height="${S}" fill="url(#overheadGlow)"/><rect width="${S}" height="${S}" fill="url(#horizonGlow)"/><rect x="0" y="${horizonY.toFixed(1)}" width="${S}" height="${(S - horizonY).toFixed(1)}" fill="url(#groundGrad)"/><rect x="0" y="${horizonY.toFixed(1)}" width="${S}" height="${(S - horizonY).toFixed(1)}" fill="url(#floorReflect)"/><line x1="0" y1="${horizonY.toFixed(1)}" x2="${S}" y2="${horizonY.toFixed(1)}" stroke="url(#horizonLine)" stroke-width="2.2"/>`;
-
-  const fgLayer = `<g clip-path="url(#groundClip)" opacity="0.55" filter="url(#reflectBlur)"><g transform="translate(0 ${(2 * horizonY + 2).toFixed(2)}) scale(1 -0.38)"><g transform="translate(${figTx.toFixed(2)} ${figTy.toFixed(2)}) scale(${figScale.toFixed(4)})"><path d="${BODY_PATH}" fill="url(#mirrorFade)"/><circle cx="378" cy="329" r="28" fill="url(#mirrorFade)"/></g></g></g><g transform="translate(${figTx.toFixed(2)} ${figTy.toFixed(2)}) scale(${figScale.toFixed(4)})"><path d="${BODY_PATH}" fill="#FFE8B0" opacity="0.22" filter="url(#figGlow)"/><circle cx="378" cy="329" r="28" fill="#FFE8B0" opacity="0.26" filter="url(#figGlow)"/><g filter="url(#figShadow)"><path d="${BODY_PATH}" fill="url(#lightBody)"/><path d="${BACK_RIM_PATH}" fill="none" stroke="url(#topHighlight)" stroke-width="3.2" stroke-linecap="round"/><circle cx="378" cy="329" r="28" fill="url(#lightHead)"/><path d="M 358 309 A 28 28 0 0 1 401 314" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" opacity="0.88"/></g></g>`;
-
-  const frameStroke = mode === "square"
-    ? `<rect x="1.25" y="1.25" width="${S - 2.5}" height="${S - 2.5}" rx="${rx - 0.75}" fill="none" stroke="url(#frameEdge)" stroke-width="2.5"/>`
-    : "";
-
-  const content = mode === "background"
-    ? bgLayer
-    : mode === "foreground"
-      ? fgLayer
-      : `${bgLayer}${fgLayer}`;
-
+  const defs = `<linearGradient id="bg" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0%" stop-color="#101E27"/><stop offset="78%" stop-color="#0F1C24"/><stop offset="100%" stop-color="#111B25"/></linearGradient><linearGradient id="frameEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20"/><stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.05"/><stop offset="100%" stop-color="#F5D398" stop-opacity="0.10"/></linearGradient><clipPath id="cardClip"><rect width="${S}" height="${S}" rx="${rx}"/></clipPath>`;
+  const body = `<rect width="${S}" height="${S}" fill="url(#bg)"/><image href="${masterDataUrl}" x="${pad}" y="${pad}" width="${inner}" height="${inner}" preserveAspectRatio="xMidYMid slice"/>`;
   const wrapped = mode === "square"
-    ? `<g clip-path="url(#cardClip)">${content}</g>${frameStroke}`
-    : content;
+    ? `<g clip-path="url(#cardClip)">${body}</g><rect x="1.25" y="1.25" width="${S - 2.5}" height="${S - 2.5}" rx="${rx - 0.75}" fill="none" stroke="url(#frameEdge)" stroke-width="2.5"/>`
+    : body;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${S} ${S}"><defs>${defs}</defs>${wrapped}</svg>`;
 }
 
-/** Packs an array of { size, png } into a standard Windows multi-resolution ICO binary. */
 function buildIcoBuffer(entries) {
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0);
@@ -179,7 +162,7 @@ async function createRenderer() {
           frameId,
           html: `<html><body style="margin:0;overflow:hidden;background:transparent">${svgMarkup}</body></html>`,
         });
-        await new Promise((r) => setTimeout(r, 40));
+        await new Promise((r) => setTimeout(r, 60));
         const { data } = await send("Page.captureScreenshot", { format: "png", fromSurface: true, omitBackground: true });
         return Buffer.from(data, "base64");
       },
@@ -199,14 +182,12 @@ try {
     return buf;
   }
 
-  // 1. Web / PWA icons
-  writeFileSync(resolve(root, "icons/favicon.svg"), buildIconSvg(64, "square"));
+  writeFileSync(resolve(root, "icons/favicon.svg"), buildFaviconSvg(64));
   await writePng(resolve(root, "icons/icon-192.png"), 192, "square");
   await writePng(resolve(root, "icons/icon-512.png"), 512, "square");
   await writePng(resolve(root, "icons/icon-maskable-512.png"), 512, "maskable");
   await writePng(resolve(root, "icons/apple-touch-icon.png"), 180, "full");
 
-  // 2. Android adaptive & legacy launcher icons
   for (const [name, f] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
     const adaptivePx = Math.round(108 * f);
     const legacyPx = Math.round(48 * f);
@@ -215,7 +196,6 @@ try {
     await writePng(`${res}/mipmap-${name}/ic_launcher.png`, legacyPx, "square");
   }
 
-  // 3. Multi-resolution Windows ICO (16..256px) for MSI installer & native Runner executable
   const icoSizes = [16, 24, 32, 48, 64, 128, 256];
   const icoEntries = [];
   for (const sz of icoSizes) {
@@ -226,7 +206,7 @@ try {
   writeFileSync(resolve(root, "icons/app.ico"), icoBuf);
   writeFileSync(resolve(root, "flutter_app/windows/runner/resources/app_icon.ico"), icoBuf);
 
-  console.log("All dark sujood icons generated successfully.");
+  console.log("All Dawn Mihrab Arch icons generated successfully.");
 } finally {
   await renderer.close();
 }

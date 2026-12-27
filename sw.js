@@ -1,5 +1,5 @@
 // Service worker: keeps the whole app available offline.
-const CACHE = "vaktet-v23";
+const CACHE = "vaktet-v24";
 const ASSETS = [
   "/",
   "/index.html",

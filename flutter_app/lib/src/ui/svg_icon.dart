@@ -165,11 +165,11 @@ class VIcon {
       Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)));
 
   // The web app's icons, with the same paths.
-  // the logo: minimalist prostrating (sujood) silhouette resting on a clean horizon line
+  // the logo: minimalist pointed keyhole Mihrab arch with suspended crescent moon
   static final brand = VIcon.filled(420, [
-    'M 50 282 C 44 282 42 273 49 269 L 100 248 C 99 208 106 166 128 140 C 146 119 172 116 196 130 C 232 150 266 182 292 218 C 298 226 295 236 286 239 C 274 243 264 252 268 263 C 272 271 286 270 296 273 C 302 275 303 284 294 284 L 250 284 C 240 284 235 276 238 266 L 247 236 C 226 214 196 194 170 190 C 156 188 149 198 152 216 L 160 268 C 162 278 156 284 144 284 L 50 284 Z',
-    circle(332, 255, 29),
-    rrect(30, 302, 360, 18, 9),
+    'M 74 360 L 74 186 C 74 112 132 66 210 38 C 288 66 346 112 346 186 L 346 360 L 298 360 L 298 228 L 284 214 C 302 168 274 118 210 88 C 146 118 118 168 136 214 L 122 228 L 122 360 Z',
+    'M 226 138 C 198 136 175 157 176 185 C 177 212 200 232 228 229 C 242 227 254 219 261 207 C 248 213 232 212 221 203 C 206 192 203 170 214 154 C 217 148 221 142 226 138 Z',
+    rrect(53, 378, 314, 16, 8),
   ]);
   static final settings = VIcon.stroked(24, 1.7, [
     circle(12, 12, 3),
