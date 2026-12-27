@@ -77,6 +77,53 @@ class NotificationService {
     }
   }
 
+  // ---------- Muhasebe ----------
+
+  static Future<T?> _ask<T>(String method, [Object? arguments]) async {
+    if (!isSupported) return null;
+    try {
+      return await _channel.invokeMethod<T>(method, arguments);
+    } on MissingPluginException {
+      return null; // in tests
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// Replaces the nightly reminders (none with an empty list). They are kept apart from the prayer times' alarms.
+  /// [quiet]: tonight needs none any more, so one that is showing or put off goes away too.
+  static Future<void> scheduleMuhasebe(List<int> triggersMs, {required bool quiet}) =>
+      _ask<void>('scheduleMuhasebe', {'at': triggersMs, 'quiet': quiet});
+
+  static Future<void> showMuhasebeTest() => _ask<void>('showMuhasebe');
+
+  /// What a tap on a notification asked to open ('muhasebe'), once.
+  static Future<String?> takeOpen() => _ask<String>('takeOpen');
+
+  /// Lets the user pick where to save [text]. Null when they changed their mind.
+  static Future<bool?> saveText(String name, String text) => _ask<bool>('saveText', {'name': name, 'text': text});
+
+  /// The text of a file the user picks. Null when they changed their mind.
+  static Future<String?> pickText() => _ask<String>('pickText');
+
+  /// The nights' reminders, [afterMin] minutes after each day's own Jacia, for the days that are not [closed].
+  static List<int> buildMuhasebeSchedule({
+    required City city,
+    required int afterMin,
+    required int nowUtcMs,
+    required bool Function(Day day) closed,
+    int days = 30,
+  }) {
+    final first = cityToday(nowUtcMs, city.fixedUtcOffsetMin).addDays(-1);
+    return [
+      for (var d = 0; d <= days; d++)
+        if (!closed(first.addDays(d)))
+          if (dayRows(first.addDays(d), city).firstWhere((r) => r.key == PrayerKey.isha).instant + afterMin * msPerMinute
+              case final at when at > nowUtcMs)
+            at,
+    ];
+  }
+
   static Future<void> syncWidgetSchedule({
     required City city,
     required int nowUtcMs,
@@ -99,7 +146,7 @@ class NotificationService {
     required int nowUtcMs,
     int days = 30,
   }) {
-    final startDay = kosovoToday(nowUtcMs);
+    final startDay = cityToday(nowUtcMs, city.fixedUtcOffsetMin);
     final items = <Map<String, Object>>[];
     const widgetKeys = {
       PrayerKey.imsak,
@@ -153,7 +200,7 @@ class NotificationService {
     required int nowUtcMs,
     int days = 14,
   }) {
-    final startDay = kosovoToday(nowUtcMs);
+    final startDay = cityToday(nowUtcMs, city.fixedUtcOffsetMin);
     final items = <Map<String, Object>>[];
     final offsetMs = beforeMin * msPerMinute;
 

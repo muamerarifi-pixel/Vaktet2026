@@ -244,7 +244,12 @@ class _Sheet extends StatelessWidget {
             Text('Ndizni ose fikni çdo pjesë të aplikacionit.', style: vt(13.5, 500, color: isDark ? const Color(0xC0FFFFFF) : colors.muted)),
             const SizedBox(height: 6),
             for (final f in Feature.values)
-              _Switch(title: f.title, hint: f.hint, value: c.on(f), onChanged: (v) => c.setFeature(f, v)),
+              _Switch(
+                title: f.title,
+                hint: f.hint,
+                value: c.on(f),
+                onChanged: (v) => f == Feature.muhasebe ? c.setMuhasebeOn(v) : c.setFeature(f, v),
+              ),
             Container(
               margin: const EdgeInsets.only(top: 18),
               padding: const EdgeInsets.only(top: 14),

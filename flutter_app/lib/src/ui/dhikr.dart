@@ -10,7 +10,7 @@ import 'colors.dart' show SkyPalette, skyPalettes;
 import 'sky.dart' show SkyClock;
 import 'text.dart';
 
-/// Supported home-screen tap dhikr modes.
+/// Supported home-screen tap dhikr & Umrah ritual modes.
 enum DhikrMode {
   /// Classic post-prayer Tesbih: 33× SubhanAllah → 33× Elhamdulilah → 33× Allahu Ekber → 1× La ilahe il-lAllah (100).
   tesbih('Tesbih'),
@@ -22,19 +22,28 @@ enum DhikrMode {
   salavat('Salavat'),
 
   /// Unlimited free counter.
-  free('Dhikër');
+  free('Dhikër'),
+
+  /// Umrah Tawaf: 7 rounds around the Kaaba (with 2s anti-double-tap guard & persistent visibility).
+  tawaf('Tavafi'),
+
+  /// Umrah Sa'i: 7 laps between Safa & Marwa (with direction hint, 2s guard & persistent visibility).
+  sai('Saji');
 
   const DhikrMode(this.shortName);
 
   final String shortName;
 
+  /// True for Tawaf & Sa'i (7-round Umrah rituals with 2s anti-accidental-tap guard).
+  bool get isRitual => this == DhikrMode.tawaf || this == DhikrMode.sai;
+
   DhikrMode get next => DhikrMode.values[(index + 1) % DhikrMode.values.length];
 }
 
-/// Milestone reached on a dhikr tap.
+/// Milestone reached on a dhikr or ritual tap.
 enum DhikrMilestone { none, cycle33, complete100 }
 
-/// Immutable snapshot of the current dhikr state.
+/// Immutable snapshot of the current dhikr / ritual state.
 class DhikrSnapshot {
   const DhikrSnapshot({
     required this.mode,
@@ -50,10 +59,11 @@ class DhikrSnapshot {
   /// Current count in the active mode:
   /// - [DhikrMode.tesbih]: 0..100 (wraps to 1 after 100)
   /// - [DhikrMode.istighfar] / [DhikrMode.salavat]: 0..33 (wraps to 1 after 33)
+  /// - [DhikrMode.tawaf] / [DhikrMode.sai]: 0..7 (wraps to 1 after 7)
   /// - [DhikrMode.free]: 0..∞
   final int count;
 
-  /// Total dhikr taps recorded today (auto-resets at Kosovo midnight).
+  /// Total dhikr taps recorded today (auto-resets at local midnight).
   final int dailyTotal;
 
   /// Monotonically increasing revision on every tap/switch/reset (drives visibility & pulse).
@@ -76,7 +86,19 @@ class DhikrSnapshot {
     DhikrMode.istighfar => 'Estagfirullah',
     DhikrMode.salavat => 'Salavat',
     DhikrMode.free => 'Dhikër',
+    DhikrMode.tawaf => 'Tavafi',
+    DhikrMode.sai => 'Saji',
   };
+
+  /// Direction hint shown during Sa'i (odd rounds: Safa → Merve, even rounds: Merve → Safa).
+  String? get directionHint {
+    if (mode != DhikrMode.sai) return null;
+    if (count == 0) return 'Safa → Merve';
+    return count.isOdd ? 'Safa → Merve' : 'Merve → Safa';
+  }
+
+  /// True while actively walking through Tawaf or Sa'i (rounds 1..6), keeping the pill softly visible.
+  bool get keepSoftlyVisible => mode.isRitual && count > 0 && count < 7;
 
   /// Number shown for the active phrase/cycle.
   int get displayCount => switch (mode) {
@@ -87,7 +109,7 @@ class DhikrSnapshot {
       <= 99 => count - 66,
       _ => 100,
     },
-    DhikrMode.istighfar || DhikrMode.salavat => count,
+    DhikrMode.istighfar || DhikrMode.salavat || DhikrMode.tawaf || DhikrMode.sai => count,
     DhikrMode.free => count,
   };
 
@@ -95,6 +117,7 @@ class DhikrSnapshot {
   int? get cycleTarget => switch (mode) {
     DhikrMode.tesbih => count >= 100 ? null : 33,
     DhikrMode.istighfar || DhikrMode.salavat => 33,
+    DhikrMode.tawaf || DhikrMode.sai => 7,
     DhikrMode.free => null,
   };
 
@@ -102,13 +125,15 @@ class DhikrSnapshot {
   double get progress => switch (mode) {
     DhikrMode.tesbih => count >= 100 ? 1.0 : (displayCount / 33.0).clamp(0.0, 1.0),
     DhikrMode.istighfar || DhikrMode.salavat => (count / 33.0).clamp(0.0, 1.0),
+    DhikrMode.tawaf || DhikrMode.sai => (count / 7.0).clamp(0.0, 1.0),
     DhikrMode.free => count == 0 ? 0.0 : (((count - 1) % 33 + 1) / 33.0).clamp(0.0, 1.0),
   };
 
-  /// Computes the next snapshot after a single dhikr tap.
+  /// Computes the next snapshot after a single tap.
   DhikrSnapshot incremented() {
     final int nextCount;
     final DhikrMilestone hit;
+    final int nextDaily = mode.isRitual ? dailyTotal : dailyTotal + 1;
     switch (mode) {
       case DhikrMode.tesbih:
         nextCount = count >= 100 ? 1 : count + 1;
@@ -121,6 +146,10 @@ class DhikrSnapshot {
       case DhikrMode.salavat:
         nextCount = count >= 33 ? 1 : count + 1;
         hit = nextCount == 33 ? DhikrMilestone.cycle33 : DhikrMilestone.none;
+      case DhikrMode.tawaf:
+      case DhikrMode.sai:
+        nextCount = count >= 7 ? 1 : count + 1;
+        hit = nextCount == 7 ? DhikrMilestone.complete100 : DhikrMilestone.none;
       case DhikrMode.free:
         nextCount = count + 1;
         hit = (nextCount % 100 == 0)
@@ -132,17 +161,18 @@ class DhikrSnapshot {
     return DhikrSnapshot(
       mode: mode,
       count: nextCount,
-      dailyTotal: dailyTotal + 1,
+      dailyTotal: nextDaily,
       revision: revision + 1,
       milestone: hit,
     );
   }
 }
 
-/// Serene frosted-glass Dhikr pill floating above the lakeside horizon.
+/// Serene frosted-glass Dhikr & Umrah Tawaf/Sa'i pill floating above the lakeside horizon.
 ///
-/// Appears effortlessly on empty-screen taps, pulses softly per bead, glows warm gold on
-/// 33/66/99/100 milestones, and melts away cleanly after ~4.2s of stillness.
+/// Appears effortlessly on empty-screen taps, pulses softly per bead/round, glows warm gold on
+/// 33/66/99/100 (or 7/7 Tawaf/Sa'i) milestones, stays softly visible while mid-Tawaf/Sa'i,
+/// and melts away cleanly after ~4.2s of stillness otherwise.
 class DhikrPill extends StatefulWidget {
   const DhikrPill({
     super.key,
@@ -254,8 +284,13 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     if (!widget.enabled) return const SizedBox.shrink();
     final snap = widget.state.value;
-    final showDaily = snap.dailyTotal > snap.displayCount && snap.dailyTotal > 0;
+    final dirHint = snap.directionHint;
+    final showDaily = !snap.mode.isRitual && snap.dailyTotal > snap.displayCount && snap.dailyTotal > 0;
     final gold = _goldGlow || snap.milestone == DhikrMilestone.complete100;
+
+    final staySoft = snap.keepSoftlyVisible;
+    final targetOpacity = _visible ? 1.0 : (staySoft ? 0.72 : 0.0);
+    final interactive = _visible || staySoft;
 
     final borderColor = gold ? const Color(0xAAF5D27E) : const Color(0x3DFFFFFF);
     final fillColor = gold ? const Color(0x30F5D27E) : const Color(0x22FFFFFF);
@@ -263,13 +298,13 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
     final barColor = gold ? const Color(0xE8F5D27E) : const Color(0x99FFFFFF);
 
     return IgnorePointer(
-      ignoring: !_visible,
+      ignoring: !interactive,
       child: AnimatedOpacity(
-        opacity: _visible ? 1.0 : 0.0,
+        opacity: targetOpacity,
         duration: _visible ? const Duration(milliseconds: 220) : const Duration(milliseconds: 420),
         curve: _visible ? Curves.easeOutCubic : Curves.easeInOutCubic,
         child: AnimatedSlide(
-          offset: _visible ? Offset.zero : const Offset(0, 0.22),
+          offset: interactive ? Offset.zero : const Offset(0, 0.22),
           duration: _visible ? const Duration(milliseconds: 240) : const Duration(milliseconds: 380),
           curve: Curves.easeOutCubic,
           child: FittedBox(
@@ -277,7 +312,6 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
             child: AnimatedBuilder(
               animation: _pulse,
               builder: (context, child) {
-                // Smooth quick bead-tap micro-bump: 1.0 -> 1.032 -> 1.0
                 final p = _pulse.value;
                 final bump = p < 0.35 ? (p / 0.35) : (1.0 - (p - 0.35) / 0.65);
                 final scale = 1.0 + bump.clamp(0.0, 1.0) * (gold ? 0.042 : 0.026);
@@ -372,7 +406,22 @@ class _DhikrPillState extends State<DhikrPill> with TickerProviderStateMixin {
                                         color: const Color(0x99FFFFFF),
                                       ),
                                     ),
-                                  if (showDaily) ...[
+                                  if (dirHint != null) ...[
+                                    Container(
+                                      margin: const EdgeInsets.symmetric(horizontal: 9),
+                                      width: 1,
+                                      height: 11,
+                                      color: const Color(0x38FFFFFF),
+                                    ),
+                                    Text(
+                                      dirHint,
+                                      style: vt(
+                                        11.5,
+                                        650,
+                                        color: gold ? const Color(0xFFFFE6A8) : const Color(0xC7FFFFFF),
+                                      ),
+                                    ),
+                                  ] else if (showDaily) ...[
                                     Container(
                                       margin: const EdgeInsets.symmetric(horizontal: 9),
                                       width: 1,
@@ -552,18 +601,15 @@ class DhikrWaterRipples extends ChangeNotifier {
     final Color shimmer;
     final Color core;
     if (stars >= 0.65) {
-      // Night: calm moonlit water silver-cyan
       crest = const Color(0xFFCDE2FC);
       shimmer = const Color(0xFF88B4E8);
       core = const Color(0xFFEBF4FF);
     } else if (stars >= 0.12 || phase == SkyPhase.dawn || phase == SkyPhase.dusk) {
-      // Dawn / Dusk: soft twilight water reflection
       final sunTint = pal?.sun ?? const Color(0xFFFFD8B0);
       crest = Color.lerp(const Color(0xFFFFE6CC), sunTint, 0.22)!;
       shimmer = const Color(0xFFE6B48E);
       core = const Color(0xFFFFF5E8);
     } else {
-      // Daytime: crisp glassy aqua-white water surface
       crest = const Color(0xFFFFFFFF);
       shimmer = const Color(0xFFCBE6F8);
       core = const Color(0xFFFFFFFF);
@@ -595,7 +641,6 @@ class DhikrWaterRipples extends ChangeNotifier {
       final isComplete = r.milestone == DhikrMilestone.complete100;
       final colors = isMilestone ? (goldColors ??= paletteFor(phase, dark: dark, gold: true)) : baseColors;
 
-      // 1. Brief, whisper-soft droplet contact sheen on the water surface
       const sheenDur = 0.36;
       if (dt < sheenDur) {
         final sp = (dt / sheenDur).clamp(0.0, 1.0);
@@ -618,7 +663,6 @@ class DhikrWaterRipples extends ChangeNotifier {
         }
       }
 
-      // 2. Concentric liquid capillary waves (2 rings for normal taps, 3 rings on 33/100 milestones)
       final ringCount = isMilestone ? 3 : 2;
       const delays = [0.0, 0.17, 0.33];
       const radiusScales = [1.0, 0.74, 0.52];
@@ -642,14 +686,12 @@ class DhikrWaterRipples extends ChangeNotifier {
 
         final strokeW = (isComplete ? 1.45 : 1.25) * (1.0 - p * 0.62) * (1.0 - i * 0.18);
 
-        // Soft watery refraction halo (zero-blur GPU-friendly)
         final haloPaint = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = strokeW + 2.6
           ..color = colors.shimmer.withValues(alpha: ringAlpha * 0.18);
         canvas.drawCircle(r.center, radius, haloPaint);
 
-        // Whisper-faint inner trough shadow for subtle 3D liquid curvature
         final troughR = radius - strokeW * 1.15;
         if (troughR > 1.0) {
           final troughPaint = Paint()
@@ -659,7 +701,6 @@ class DhikrWaterRipples extends ChangeNotifier {
           canvas.drawCircle(r.center, troughR, troughPaint);
         }
 
-        // Directional sky-lit water crest (subtle specular highlight along upper-left & opposite rim)
         final rect = Rect.fromCircle(center: r.center, radius: radius);
         final crestPaint = Paint()
           ..style = PaintingStyle.stroke

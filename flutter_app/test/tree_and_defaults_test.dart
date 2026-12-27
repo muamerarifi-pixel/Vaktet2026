@@ -42,7 +42,7 @@ void main() {
 
         // 8. Vecorite: All 14 enabled by default
         for (final f in Feature.values) {
-          expect(c.on(f), isTrue, reason: '${f.title} should be on by default');
+          expect(c.on(f), f != Feature.muhasebe, reason: '${f.title} should be on by default');
         }
 
         c.dispose();

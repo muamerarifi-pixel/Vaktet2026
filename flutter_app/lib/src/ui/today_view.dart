@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../logic/calendar_notes.dart';
+import '../logic/day.dart';
 import '../logic/format.dart';
 import '../logic/prayer.dart';
 import '../logic/tips.dart';
 import '../state/app_controller.dart';
 import 'colors.dart';
 import 'glass.dart';
+import 'muhasebe.dart';
 import 'landscape.dart' show khatam;
 import 'next_card.dart';
 import 'sky.dart';
 import 'svg_icon.dart';
 import 'text.dart';
+import 'umrah_guide.dart';
 import 'widgets.dart';
 
 const Color _white = Color(0xFFFFFFFF);
@@ -50,8 +53,9 @@ class TodayPanel extends StatelessWidget {
             gold: model.friday && c.on(Feature.fridayLook),
           ),
           if (model.alarm != null) AlarmCard(alarm: model.alarm!),
+          if (c.muhasebeDue) ...[const SizedBox(height: 12), Center(child: MuhasebeCard(controller: c))],
         ],
-        TimesList(model: model, now: c.viewNow),
+        TimesList(model: model, now: c.viewNow, kaza: c.kazaOf),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -164,7 +168,7 @@ Color _noteColor(NoteKind k, {required bool onSky, required VaktetColors colors}
 List<DayNote> shownNotes(AppController c) {
   final notes = [
     for (final n in c.model.notes)
-      if ((n.kind == NoteKind.national && c.on(Feature.national)) ||
+      if ((n.kind == NoteKind.national && !c.city.isUmrah && c.on(Feature.national)) ||
           (n.kind == NoteKind.islamic && c.on(Feature.islamic)) ||
           (n.kind == NoteKind.takvim && c.on(Feature.takvim)))
         n,
@@ -487,10 +491,13 @@ class AlarmCard extends StatelessWidget {
 
 /// The day's prayer times.
 class TimesList extends StatelessWidget {
-  const TimesList({super.key, required this.model, required this.now});
+  const TimesList({super.key, required this.model, required this.now, this.kaza});
 
   final TodayModel model;
   final int now;
+
+  /// How many of a prayer are still owed (Muhasebe).
+  final int Function(PrayerKey key)? kaza;
 
   @override
   Widget build(BuildContext context) {
@@ -515,6 +522,7 @@ class TimesList extends StatelessWidget {
               // no divider next to the highlighted row
               divider: i > 0 && !identical(rows[i], model.nextRow) && !identical(rows[i - 1], model.nextRow),
               narrow: narrow,
+              kaza: kaza?.call(rows[i].key) ?? 0,
             ),
         ],
       ),
@@ -529,9 +537,11 @@ class _TimeRow extends StatelessWidget {
     required this.isPast,
     required this.divider,
     required this.narrow,
+    required this.kaza,
   });
 
   final PrayerRow row;
+  final int kaza;
   final bool isNext;
   final bool isPast;
   final bool divider;
@@ -545,7 +555,7 @@ class _TimeRow extends StatelessWidget {
     final timeWeight = isNext ? 880.0 : (isPast ? 650.0 : 800.0);
     return Semantics(
       container: true,
-      label: '${row.name} ${fmtTime(row.local)}',
+      label: '${row.name} ${fmtTime(row.local)}${kaza > 0 ? ', $kaza kaza' : ''}',
       excludeSemantics: true,
       selected: isNext,
       child: Stack(
@@ -556,8 +566,15 @@ class _TimeRow extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Flexible(
-                  child: Text(row.name, style: vt(narrow ? 16 : 17, nameWeight, color: color, height: 1.5)),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(row.name, style: vt(narrow ? 16 : 17, nameWeight, color: color, height: 1.5)),
+                      ),
+                      if (kaza > 0) ...[const SizedBox(width: 8), KazaChip(count: kaza, onSky: false)],
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Text(fmtTime(row.local), style: vt(18, timeWeight, color: color, ls: .01, height: 1.5)),
@@ -627,8 +644,16 @@ class SkyTimesSheet extends StatelessWidget {
             ),
           ),
           for (final row in model.rows)
-            _SkyTimeRow(row: row, isNext: identical(row, model.nextRow), isPast: model.isPast(row, now)),
+            if (!c.city.isUmrah || (row.key != PrayerKey.sabah && row.key != PrayerKey.dhuhr))
+              _SkyTimeRow(
+                row: row,
+                isNext: identical(row, model.nextRow),
+                isPast: model.isPast(row, now),
+                kaza: c.kazaOf(row.key),
+              ),
+          if (c.city.isUmrah) _KosovoTimeRow(nowUtcMs: c.now, cityOffsetMin: c.city.fixedUtcOffsetMin ?? 180),
           if (model.alarm != null) _SkyAlarmRow(alarm: model.alarm!),
+          _UmrahSheetButton(controller: c),
           _SkyNotes(controller: c),
           if (c.on(Feature.tips)) TipsSection(controller: c, onSky: true),
           const SizedBox(height: 4),
@@ -640,9 +665,12 @@ class SkyTimesSheet extends StatelessWidget {
 }
 
 class _SkyTimeRow extends StatelessWidget {
-  const _SkyTimeRow({required this.row, required this.isNext, required this.isPast});
+  const _SkyTimeRow({required this.row, required this.isNext, required this.isPast, this.kaza = 0});
 
   final PrayerRow row;
+
+  /// How many of this prayer are still owed (Muhasebe).
+  final int kaza;
   final bool isNext;
   final bool isPast;
 
@@ -652,7 +680,7 @@ class _SkyTimeRow extends StatelessWidget {
     final weight = isNext ? 880.0 : (isPast ? 650.0 : 750.0);
     return Semantics(
       container: true,
-      label: '${row.name} ${fmtTime(row.local)}',
+      label: '${row.name} ${fmtTime(row.local)}${kaza > 0 ? ', $kaza kaza' : ''}',
       excludeSemantics: true,
       selected: isNext,
       child: Container(
@@ -665,12 +693,97 @@ class _SkyTimeRow extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Flexible(
-              child: Text(row.name, style: vt(16.5, weight, color: color, height: 1.4)),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(child: Text(row.name, style: vt(16.5, weight, color: color, height: 1.4))),
+                  if (kaza > 0) ...[const SizedBox(width: 8), KazaChip(count: kaza)],
+                ],
+              ),
             ),
             const SizedBox(width: 12),
             Text(fmtTime(row.local), style: vt(17.5, weight, color: color, ls: .01, height: 1.4)),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Subtle Kosovo home-time reference shown in the prayer sheet while in Mecca or Medina.
+class _KosovoTimeRow extends StatelessWidget {
+  const _KosovoTimeRow({required this.nowUtcMs, required this.cityOffsetMin});
+
+  final int nowUtcMs;
+  final int cityOffsetMin;
+
+  @override
+  Widget build(BuildContext context) {
+    final ksOff = kosovoOffsetAt(nowUtcMs);
+    final ksDt = DateTime.fromMillisecondsSinceEpoch(nowUtcMs + ksOff * msPerMinute, isUtc: true);
+    final hhmm = fmtTime(ksDt.hour * 60 + ksDt.minute);
+    final diffH = (ksOff - cityOffsetMin) ~/ 60;
+    final diffStr = diffH == 0 ? '' : ' (${diffH > 0 ? '+$diffH' : '$diffH'}h)';
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0x14FFFFFF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0x1FFFFFFF)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text('Ora në Kosovë$diffStr', style: vt(13.5, 650, color: const Color(0xC7FFFFFF), height: 1.3)),
+          Text(hhmm, style: vt(15, 800, color: _white, height: 1.3)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Clean button inside the prayer sheet to open the offline Umrah Guide & Duas anytime.
+class _UmrahSheetButton extends StatelessWidget {
+  const _UmrahSheetButton({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUmrah = controller.city.isUmrah;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Tap(
+        onTap: () => showUmrahGuide(context, controller),
+        label: 'Udhëzuesi dhe duatë e Umres',
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: isUmrah ? const Color(0x22F5D27E) : const Color(0x14FFFFFF),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: isUmrah ? const Color(0x66F5D27E) : const Color(0x1FFFFFFF)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Udhëzuesi & Duatë e Umres (offline)',
+                  style: vt(
+                    13.5,
+                    750,
+                    color: isUmrah ? const Color(0xFFFFE6A8) : const Color(0xEBFFFFFF),
+                    height: 1.3,
+                  ),
+                ),
+              ),
+              SvgIcon(
+                VIcon.stepNext,
+                size: 16,
+                color: isUmrah ? const Color(0xFFFFE6A8) : const Color(0xB3FFFFFF),
+              ),
+            ],
+          ),
         ),
       ),
     );

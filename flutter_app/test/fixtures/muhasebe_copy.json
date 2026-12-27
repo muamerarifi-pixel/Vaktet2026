@@ -1,0 +1,420 @@
+{
+ "app": "muhasebe",
+ "v": 1,
+ "days": {
+  "2026-12-23": {
+   "p": {
+    "sabah": "v",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "h",
+    "jaci": "h"
+   },
+   "d": {
+    "kuran": 1,
+    "familja": 1
+   },
+   "good": "Shëndeti i babait dhe një ditë e qetë me nxënësit.",
+   "plan": "Të zgjohem 10 minuta para sabahut.",
+   "closed": 1798060504561
+  },
+  "2026-12-24": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {},
+   "good": "",
+   "plan": "",
+   "kept": "po"
+  },
+  "2026-12-01": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "v"
+   },
+   "d": {
+    "kuran": 1,
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-02": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "h",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-03": {
+   "p": {
+    "sabah": "k",
+    "dreke": "v",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-04": {
+   "p": {
+    "sabah": "v",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "v",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-05": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "h",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-06": {
+   "p": {
+    "sabah": "v",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-07": {
+   "p": {
+    "sabah": "k",
+    "dreke": "v",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "Një mik i vjetër më telefonoi.",
+   "plan": ""
+  },
+  "2026-12-08": {
+   "p": {
+    "sabah": "v",
+    "dreke": "h",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "v"
+   },
+   "d": {
+    "kuran": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-10": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-11": {
+   "p": {
+    "sabah": "v",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "h"
+   },
+   "d": {
+    "kuran": 1,
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-12": {
+   "p": {
+    "sabah": "v",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "v",
+    "jaci": "k"
+   },
+   "d": {
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-13": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "v"
+   },
+   "d": {
+    "kuran": 1,
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-14": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "h",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "istigfar": 1
+   },
+   "good": "Një mik i vjetër më telefonoi.",
+   "plan": ""
+  },
+  "2026-12-15": {
+   "p": {
+    "sabah": "k",
+    "dreke": "v",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-16": {
+   "p": {
+    "sabah": "v",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "v",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-17": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "h",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-18": {
+   "p": {
+    "sabah": "v",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-19": {
+   "p": {
+    "sabah": "k",
+    "dreke": "v",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "kuran": 1,
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-20": {
+   "p": {
+    "sabah": "v",
+    "dreke": "h",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "v"
+   },
+   "d": {
+    "kuran": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  },
+  "2026-12-21": {
+   "p": {
+    "sabah": "k",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "k"
+   },
+   "d": {
+    "dhikr1": 1,
+    "istigfar": 1
+   },
+   "good": "Një mik i vjetër më telefonoi.",
+   "plan": ""
+  },
+  "2026-12-22": {
+   "p": {
+    "sabah": "v",
+    "dreke": "k",
+    "ikindi": "k",
+    "aksham": "k",
+    "jaci": "h"
+   },
+   "d": {
+    "kuran": 1,
+    "istigfar": 1
+   },
+   "good": "",
+   "plan": ""
+  }
+ },
+ "kaza": {
+  "sabah": {
+   "base": 12,
+   "made": 0
+  },
+  "dreke": {
+   "base": 0,
+   "made": 0
+  },
+  "ikindi": {
+   "base": 0,
+   "made": 0
+  },
+  "aksham": {
+   "base": 1,
+   "made": 1
+  },
+  "jaci": {
+   "base": 0,
+   "made": 0
+  },
+  "vitri": {
+   "base": 3,
+   "made": 0
+  },
+  "agjerim": {
+   "base": 0,
+   "made": 0
+  }
+ },
+ "deeds": [
+  {
+   "id": "kuran",
+   "text": "Lexova Kuran"
+  },
+  {
+   "id": "dhikr1",
+   "text": "Bëra dhikrin e mëngjesit"
+  },
+  {
+   "id": "dhikr2",
+   "text": "Bëra dhikrin e mbrëmjes"
+  },
+  {
+   "id": "sadaka",
+   "text": "Dhashë sadaka ose ndihmova dikë"
+  },
+  {
+   "id": "gjuha",
+   "text": "E ruajta gjuhën nga përgojimi"
+  },
+  {
+   "id": "shikimi",
+   "text": "E ula shikimin"
+  },
+  {
+   "id": "familja",
+   "text": "U solla mirë me familjen"
+  },
+  {
+   "id": "istigfar",
+   "text": "Bëra istigfar"
+  }
+ ],
+ "lastBackup": null,
+ "seen": true
+}

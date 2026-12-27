@@ -264,29 +264,62 @@ class CityPicker extends StatelessWidget {
           HapticFeedback.selectionClick();
           onSelected(selected);
         },
-        itemBuilder: (context) => [
-          for (final item in cities)
-            PopupMenuItem<City>(
-              value: item,
-              height: 44,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.name,
-                      style: vt(
-                        15.5,
-                        item.id == city.id ? 800 : 650,
-                        color: item.id == city.id ? c.accent : c.ink,
-                        height: 1.3,
+        itemBuilder: (context) {
+          final umrahCities = [for (final item in cities) if (item.isUmrah) item];
+          final kosovoCities = [for (final item in cities) if (!item.isUmrah) item];
+          PopupMenuItem<City> tile(City item) => PopupMenuItem<City>(
+            value: item,
+            height: item.subtitle != null ? 52 : 44,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.name,
+                        style: vt(
+                          15.5,
+                          item.id == city.id ? 800 : 650,
+                          color: item.id == city.id ? c.accent : c.ink,
+                          height: 1.25,
+                        ),
                       ),
-                    ),
+                      if (item.subtitle != null)
+                        Text(
+                          item.subtitle!,
+                          style: vt(11.5, 550, color: c.muted, height: 1.25),
+                        ),
+                    ],
                   ),
-                  if (item.id == city.id) SvgIcon(VIcon.check, size: 18, color: c.accent),
-                ],
+                ),
+                if (item.id == city.id) SvgIcon(VIcon.check, size: 18, color: c.accent),
+              ],
+            ),
+          );
+          return <PopupMenuEntry<City>>[
+            PopupMenuItem<City>(
+              enabled: false,
+              height: 28,
+              child: Text(
+                'UMRE · ARABIA SAUDITE',
+                style: vt(11, 800, color: c.accent, ls: .08, height: 1.2),
               ),
             ),
-        ],
+            for (final item in umrahCities) tile(item),
+            const PopupMenuDivider(height: 10),
+            PopupMenuItem<City>(
+              enabled: false,
+              height: 28,
+              child: Text(
+                'KOSOVË · TAKVIMI I BIK',
+                style: vt(11, 750, color: c.muted, ls: .08, height: 1.2),
+              ),
+            ),
+            for (final item in kosovoCities) tile(item),
+          ];
+        },
         child: onSky
             ? Glass(radius: 999, fill: Colors.transparent, border: Colors.transparent, blur: 14, child: pill)
             : pill,
@@ -297,9 +330,12 @@ class CityPicker extends StatelessWidget {
 
 /// The app's name with its crescent.
 class Brand extends StatelessWidget {
-  const Brand({super.key, this.onSky = false});
+  const Brand({super.key, this.onSky = false, this.wordmark = true});
 
   final bool onSky;
+
+  /// Without it only the sign shows, where the header has no room for the name.
+  final bool wordmark;
 
   @override
   Widget build(BuildContext context) {
@@ -308,18 +344,20 @@ class Brand extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         SvgIcon(VIcon.brand, size: 22, color: onSky ? _white : c.accent),
-        const SizedBox(width: 8),
-        Text(
-          'Vaktet',
-          style: vt(
-            17,
-            850,
-            color: onSky ? _white : c.ink,
-            ls: -.01,
-            height: 1.5,
-            shadows: onSky ? const [Shadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 1))] : null,
+        if (wordmark) ...[
+          const SizedBox(width: 8),
+          Text(
+            'Vaktet',
+            style: vt(
+              17,
+              850,
+              color: onSky ? _white : c.ink,
+              ls: -.01,
+              height: 1.5,
+              shadows: onSky ? const [Shadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 1))] : null,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

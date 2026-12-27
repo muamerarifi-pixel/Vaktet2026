@@ -52,6 +52,9 @@ String longDate(Day day) => '${weekdayNames[day.weekday]}, ${day.d} ${monthNames
 String monthTitle(int y, int m) => '${monthNames[m - 1][0].toUpperCase()}${monthNames[m - 1].substring(1)} $y';
 
 String cityNote(City c) {
+  if (c.isUmrah) {
+    return '${c.name}: kohët zyrtare sipas kalendarit Umm al-Qura (Arabia Saudite · UTC+3).';
+  }
   if (c.off == 0) {
     return c.id == 'kosove'
         ? 'Kohët bazë të Takvimit të Bashkësisë Islame të Kosovës.'

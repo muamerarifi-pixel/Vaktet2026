@@ -8,6 +8,7 @@
     <application
         android:label="Vaktet"
         android:name="${applicationName}"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -35,6 +36,10 @@
 
         <receiver
             android:name=".PrayerAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".MuhasebeReceiver"
             android:exported="false" />
 
         <receiver

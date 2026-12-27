@@ -6,8 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logic/cities.dart';
 import '../logic/day.dart';
+import '../logic/muhasebe.dart';
 import '../logic/prayer.dart';
 import '../ui/dhikr.dart';
+import 'muhasebe_store.dart';
 import 'notification_service.dart';
 
 enum ThemeChoice { auto, light, dark }
@@ -31,6 +33,11 @@ enum FontChoice {
 
 /// The parts of the app that can be switched on and off in the settings: (title, hint, on by default).
 enum Feature {
+  muhasebe(
+    'Muhasebe',
+    'Një minutë llogari me veten para gjumit: pesë namazet, kazaja dhe një hap për nesër. Shënimet mbeten vetëm në këtë pajisje.',
+    false,
+  ),
   fridayLook(
     'Pamja e xhumasë',
     'Të premteve koha e mbetur shkëlqen në ar, dhe natën e xhumasë qielli mbushet me yje.',
@@ -96,6 +103,7 @@ typedef Look = ({ThemeChoice theme, FontChoice font, double fontScale});
 class AppController extends ChangeNotifier with WidgetsBindingObserver {
   AppController({required SharedPreferences prefs, int Function()? clock})
     : _prefs = prefs,
+      _customClock = clock,
       _clock = clock ?? _systemClock {
     city = cityById(prefs.getString(_kCity));
     theme = ThemeChoice.dark;
@@ -131,8 +139,9 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     for (final p in NotifyPrayer.values) {
       _notifyPrayers[p] = prefs.getBool(p.prefKey) ?? p.byDefault;
     }
-    now = _clock();
-    today = kosovoToday(now);
+    muhasebe = MuhasebeStore(prefs)..addListener(_muhasebeChanged);
+    now = _nowForCity();
+    today = cityToday(now, city.fixedUtcOffsetMin);
     selected = today;
     cursorY = today.y;
     cursorM = today.m;
@@ -143,6 +152,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     final savedDay = prefs.getInt(_kDhikrDay);
     final savedCount = (prefs.getInt(_kDhikrCount) ?? 0).clamp(0, 999999);
     final savedDaily = savedDay == today.epochDay ? (prefs.getInt(_kDhikrDaily) ?? 0).clamp(0, 999999) : 0;
+    umrahStepsDone = (prefs.getStringList(_kUmrahSteps) ?? const []).toSet();
     dhikr = ValueNotifier<DhikrSnapshot>(
       DhikrSnapshot(
         mode: savedMode,
@@ -158,6 +168,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     if (notificationsEnabled) {
       syncNotifications();
     }
+    syncMuhasebeReminder();
   }
 
   static int _systemClock() {
@@ -183,6 +194,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   static const _kDhikrCount = 'dhikr_count';
   static const _kDhikrDaily = 'dhikr_daily';
   static const _kDhikrDay = 'dhikr_day';
+  static const _kUmrahSteps = 'umrah_steps';
 
   static const List<int> alarmChoices = [15, 30, 45, 60];
   static const List<int> notifyBeforeChoices = [0, 5, 10, 15, 30];
@@ -197,8 +209,17 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   static const List<double> countdownSizes = [.8, 1.0, 1.15, 1.3];
 
   final SharedPreferences _prefs;
+  final int Function()? _customClock;
   final int Function() _clock;
   Timer? _timer;
+
+  /// Current epoch ms: true real UTC for Umrah cities (so Mecca/Medina AST is exact from any timezone),
+  /// or Kosovo-aligned clock for Kosovo cities (or injected test clock).
+  int _nowForCity() {
+    if (_customClock != null) return _customClock();
+    if (city.isUmrah) return DateTime.now().millisecondsSinceEpoch;
+    return _clock();
+  }
 
   late City city;
   late ThemeChoice theme;
@@ -253,6 +274,72 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   /// Home-screen tap dhikr state (listened to only by [DhikrPill], never rebuilds the sky).
   late final ValueNotifier<DhikrSnapshot> dhikr;
 
+  /// Completed checklist step IDs in the offline Umrah guide.
+  late Set<String> umrahStepsDone;
+
+  /// The nightly account's notes (shown only with [Feature.muhasebe] on).
+  late final MuhasebeStore muhasebe;
+
+  /// The day the account is about: the night belongs to the day before it until Imsaku.
+  Day get muhasebeDay {
+    final imsak = dayRows(today, city).firstWhere((r) => r.key == PrayerKey.imsak);
+    return now < imsak.instant ? today.addDays(-1) : today;
+  }
+
+  /// Whether it is time for the account: from Jacia until Imsaku, while the day is not closed yet.
+  bool get muhasebeDue {
+    if (!on(Feature.muhasebe) || !isToday) return false;
+    final day = muhasebeDay;
+    if (muhasebe.log(day).closed != null) return false;
+    return day != today || now >= dayRows(today, city).firstWhere((r) => r.key == PrayerKey.isha).instant;
+  }
+
+  /// How many of the prayer in this row are still owed (nothing while the notes are locked, so they stay hidden).
+  int kazaOf(PrayerKey key) {
+    if (!on(Feature.muhasebe) || muhasebe.locked) return 0;
+    // Mecca and Medina show only Imsaku, not Sabahu
+    final k = city.isUmrah && key == PrayerKey.imsak ? PrayerKey.sabah : key;
+    for (final f in Fard.values) {
+      if (f.key == k) return muhasebe.data.owed(f.name);
+    }
+    return 0;
+  }
+
+  void _muhasebeChanged() {
+    notifyListeners();
+    syncMuhasebeReminder();
+  }
+
+  /// Sets the next nights' reminders after Jacia; a closed day has none.
+  Future<void> syncMuhasebeReminder() => NotificationService.scheduleMuhasebe(
+    !on(Feature.muhasebe) || muhasebe.reminderMin == 0
+        ? const []
+        : NotificationService.buildMuhasebeSchedule(
+            city: city,
+            afterMin: muhasebe.reminderMin,
+            nowUtcMs: _nowForCity(),
+            closed: (day) => muhasebe.log(day).closed != null,
+          ),
+    quiet: !on(Feature.muhasebe) || muhasebe.reminderMin == 0 || muhasebe.log(muhasebeDay).closed != null,
+  );
+
+  /// Switches Muhasebe on or off. The first time it comes with its reminder, half an hour after Jacia; the notes
+  /// stay on the phone when it is switched off.
+  Future<void> setMuhasebeOn(bool value) async {
+    setFeature(Feature.muhasebe, value);
+    if (value && !muhasebe.reminderChosen) await setMuhasebeReminder(30);
+  }
+
+  /// Turns the reminder on ([min] minutes after Jacia) or off (0). False when the phone doesn't allow notifications.
+  Future<bool> setMuhasebeReminder(int min) async {
+    if (min > 0 && !await NotificationService.requestPermission()) {
+      muhasebe.setReminder(0);
+      return false;
+    }
+    muhasebe.setReminder(min);
+    return true;
+  }
+
   /// The minute the model was made for.
   int _minute = -1;
 
@@ -263,7 +350,8 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   int get viewNow =>
       now +
       (selected.epochDay - today.epochDay) * msPerDay +
-      (kosovoOffsetForDay(today) - kosovoOffsetForDay(selected)) * msPerMinute;
+      (cityOffsetForDay(today, city.fixedUtcOffsetMin) - cityOffsetForDay(selected, city.fixedUtcOffsetMin)) *
+          msPerMinute;
 
   void _recompute() {
     final at = viewNow;
@@ -301,8 +389,8 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void tick() {
-    now = _clock();
-    final t = kosovoToday(now);
+    now = _nowForCity();
+    final t = cityToday(now, city.fixedUtcOffsetMin);
     if (t != today) {
       final wasToday = selected == today;
       today = t;
@@ -339,6 +427,10 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       tick();
       _recompute();
       notifyListeners();
+      // the reminders always reach a month ahead of the last time the app was opened
+      if (on(Feature.muhasebe)) syncMuhasebeReminder();
+    } else {
+      muhasebe.flush();
     }
   }
 
@@ -346,6 +438,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     stop();
+    muhasebe.dispose();
     lookNotifier.dispose();
     settingsVersion.dispose();
     _time.dispose();
@@ -367,13 +460,25 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void setCity(City c) {
+    final wasToday = selected == today;
     city = c;
     _prefs.setString(_kCity, c.id);
+    now = _nowForCity();
+    final t = cityToday(now, city.fixedUtcOffsetMin);
+    if (t != today) {
+      today = t;
+      if (wasToday) {
+        selected = t;
+        cursorY = t.y;
+        cursorM = t.m;
+      }
+    }
     _settingChanged();
-    NotificationService.syncWidgetSchedule(city: city, nowUtcMs: _clock());
+    NotificationService.syncWidgetSchedule(city: city, nowUtcMs: now);
     if (notificationsEnabled) {
       syncNotifications();
     }
+    if (on(Feature.muhasebe)) syncMuhasebeReminder();
   }
 
   /// Toggles master prayer notifications (Android only). Requests Android 13+ permission when turning on.
@@ -427,7 +532,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       city: city,
       enabled: _notifyPrayers,
       beforeMin: notifyBeforeMin,
-      nowUtcMs: _clock(),
+      nowUtcMs: _nowForCity(),
     );
   }
 
@@ -488,6 +593,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     _features[f] = value;
     _prefs.setBool(f._key, value);
     _settingChanged();
+    if (f == Feature.muhasebe) syncMuhasebeReminder();
   }
 
   void setView(HomeView v) {
@@ -514,17 +620,45 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Counts +1 dhikr tap, persists state, and returns whether a 33/100 milestone was reached.
-  DhikrMilestone tapDhikr() {
-    final next = dhikr.value.incremented();
+  static const int _ritualGuardMs = 2000;
+  int _lastRitualTapMs = -10000;
+
+  /// Counts +1 dhikr or ritual tap, persists state, and returns the milestone reached.
+  /// Returns `null` if ignored by the ~2s anti-double-tap guard during Tawaf / Sa'i.
+  DhikrMilestone? tapDhikr({int? nowMs}) {
+    final cur = dhikr.value;
+    if (cur.mode.isRitual) {
+      final t = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+      if (cur.count > 0 && t - _lastRitualTapMs < _ritualGuardMs) {
+        return null;
+      }
+      _lastRitualTapMs = t;
+    }
+    final next = cur.incremented();
     dhikr.value = next;
     _persistDhikr(next);
     return next.milestone;
   }
 
-  /// Cycles to the next dhikr mode (Tesbih → Estagfirullah → Salavat → Dhikër), preserving today's total.
+  /// Directly selects a specific dhikr/ritual mode (e.g. launching Tawaf or Sa'i from the Umrah guide).
+  void setDhikrMode(DhikrMode mode) {
+    final cur = dhikr.value;
+    _lastRitualTapMs = -10000;
+    final next = DhikrSnapshot(
+      mode: mode,
+      count: cur.mode == mode ? cur.count : 0,
+      dailyTotal: cur.dailyTotal,
+      revision: cur.revision + 1,
+      milestone: DhikrMilestone.none,
+    );
+    dhikr.value = next;
+    _persistDhikr(next);
+  }
+
+  /// Cycles to the next dhikr mode (Tesbih → Estagfirullah → Salavat → Dhikër → Tavafi → Saji).
   void nextDhikrMode() {
     final cur = dhikr.value;
+    _lastRitualTapMs = -10000;
     final next = DhikrSnapshot(
       mode: cur.mode.next,
       count: 0,
@@ -536,9 +670,10 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     _persistDhikr(next);
   }
 
-  /// Resets the active dhikr cycle count to 0, preserving today's cumulative total.
+  /// Resets the active dhikr/ritual cycle count to 0, preserving today's cumulative total.
   void resetDhikr() {
     final cur = dhikr.value;
+    _lastRitualTapMs = -10000;
     final next = DhikrSnapshot(
       mode: cur.mode,
       count: 0,
@@ -556,5 +691,21 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     _prefs.setInt(_kDhikrCount, s.count);
     _prefs.setInt(_kDhikrDaily, s.dailyTotal);
     _prefs.setInt(_kDhikrDay, today.epochDay);
+  }
+
+  /// Toggles an Umrah checklist step and persists it offline.
+  void toggleUmrahStep(String id) {
+    final next = {...umrahStepsDone};
+    if (!next.remove(id)) next.add(id);
+    umrahStepsDone = next;
+    _prefs.setStringList(_kUmrahSteps, umrahStepsDone.toList());
+    settingsVersion.value++;
+  }
+
+  /// Clears all checked Umrah steps (e.g. when starting a new Umrah).
+  void resetUmrahSteps() {
+    umrahStepsDone = {};
+    _prefs.setStringList(_kUmrahSteps, const []);
+    settingsVersion.value++;
   }
 }

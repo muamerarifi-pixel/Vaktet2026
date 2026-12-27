@@ -481,7 +481,7 @@ const List<(double, double, double, double)> _cloudKeys = [
   return (0, 1, 1);
 }
 
-SkyScene skySceneAt(List<PrayerRow> rows, int now, Day day) {
+SkyScene skySceneAt(List<PrayerRow> rows, int now, Day day, {bool warmClimate = false}) {
   // rounded so the scene only changes a few hundred times a day, not every second
   final h = _q(temporalHour(rows, now), 1 / 60);
   final i = h.floor() % 24, f = h - h.floor();
@@ -526,12 +526,12 @@ SkyScene skySceneAt(List<PrayerRow> rows, int now, Day day) {
     cloudCover: _q(clouds.$1, 1 / 100),
     cloudThin: _q(clouds.$2, 1 / 100),
     cloudSunset: _q(clouds.$3, 1 / 100),
-    season: seasonColor(day),
-    treeLeaves: treeSeason(day).$1,
-    treeLeaf: treeSeason(day).$2,
-    treeBlossom: treeExtras(day).$1,
-    treeFruit: treeExtras(day).$2,
-    treeFallen: treeExtras(day).$3,
-    treeSnow: treeExtras(day).$4,
+    season: warmClimate ? 0xFF5A8A54 : seasonColor(day),
+    treeLeaves: warmClimate ? 0.92 : treeSeason(day).$1,
+    treeLeaf: warmClimate ? 0xFF4F8756 : treeSeason(day).$2,
+    treeBlossom: warmClimate ? 0.0 : treeExtras(day).$1,
+    treeFruit: warmClimate ? 0.0 : treeExtras(day).$2,
+    treeFallen: warmClimate ? 0.0 : treeExtras(day).$3,
+    treeSnow: warmClimate ? 0.0 : treeExtras(day).$4,
   );
 }

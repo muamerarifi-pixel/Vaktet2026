@@ -12,6 +12,7 @@ import 'cities.dart';
 import 'day.dart';
 import 'format.dart';
 import 'sky_scene.dart';
+import 'umm_al_qura.dart';
 
 export 'sky_scene.dart' show MoonState, SkyBlend, SkyScene;
 
@@ -46,8 +47,15 @@ int baseIndex(Day day) {
   return DateTime.utc(2026, day.m, d).difference(DateTime.utc(2026, 1, 1)).inDays;
 }
 
-/// The seven Takvim times of a day: imsak, sabah, sunrise, dhuhr, asr, maghrib, isha.
+/// The seven daily times: imsak, sabah, sunrise, dhuhr, asr, maghrib, isha.
+/// Uses official BIK Takvim for Kosovo cities and offline Umm al-Qura for Mecca & Medina.
 List<DayTime> dayTimes(Day day, City city) {
+  if (city.isUmrah && city.lat != null && city.lon != null && city.fixedUtcOffsetMin != null) {
+    final off = city.fixedUtcOffsetMin!;
+    final mins = ummAlQuraMinutes(day, lat: city.lat!, lon: city.lon!, utcOffsetMin: off);
+    final midnightUtc = day.utcMs;
+    return List<DayTime>.generate(7, (i) => DayTime(mins[i], midnightUtc + (mins[i] - off) * msPerMinute));
+  }
   final idx = baseIndex(day) * 7;
   final off = kosovoOffsetForDay(day);
   final midnightUtc = day.utcMs;
@@ -60,7 +68,8 @@ List<DayTime> dayTimes(Day day, City city) {
 final Map<String, List<PrayerRow>> _rowsCache = {};
 
 /// Rows for one day, in time order (the countdown targets).
-/// Obligatory times follow the BIK Takvim, with Dreka/Xhumaja on the full hour as on takvimi.net.
+/// Obligatory times follow the BIK Takvim (Dreka on the full hour) for Kosovo,
+/// and exact Umm al-Qura Haram/Nabawi Adhan times for Mecca & Medina.
 List<PrayerRow> dayRows(Day day, City city) {
   final cacheKey = '$day:${city.id}';
   final hit = _rowsCache[cacheKey];
@@ -68,9 +77,9 @@ List<PrayerRow> dayRows(Day day, City city) {
   final t = dayTimes(day, city);
   final friday = day.weekday == 5;
   final dh = t[3];
-  final drekaLocal = dh.local % 60 == 0 ? dh.local : (dh.local ~/ 60 + 1) * 60;
+  final drekaLocal = city.isUmrah ? dh.local : (dh.local % 60 == 0 ? dh.local : (dh.local ~/ 60 + 1) * 60);
   final rows = <PrayerRow>[
-    PrayerRow('Imsaku', PrayerKey.imsak, t[0].local, t[0].instant),
+    PrayerRow(city.isUmrah ? 'Fexhri (Sabahu)' : 'Imsaku', PrayerKey.imsak, t[0].local, t[0].instant),
     PrayerRow('Sabahu', PrayerKey.sabah, t[1].local, t[1].instant),
     PrayerRow('Lindja e diellit', PrayerKey.sunrise, t[2].local, t[2].instant),
     PrayerRow(friday ? 'Hyrja e xhumasë' : 'Hyrja e drekës', PrayerKey.dhuhr, dh.local, dh.instant),
@@ -464,7 +473,7 @@ TodayModel computeToday({
       }
     }
   }
-  final midnight = today.utcMs - kosovoOffsetForDay(today) * msPerMinute;
+  final midnight = today.utcMs - cityOffsetForDay(today, city.fixedUtcOffsetMin) * msPerMinute;
   return TodayModel(
     day: selected,
     isToday: isToday,
@@ -476,7 +485,7 @@ TodayModel computeToday({
         : null,
     phase: skyPhase(todayRows, now),
     orb: orbAt(todayRows, now),
-    scene: skySceneAt(todayRows, now, today),
+    scene: skySceneAt(todayRows, now, today, warmClimate: city.isUmrah),
     dayFraction: ((now - midnight) / msPerDay).clamp(0.0, 1.0),
     homeAlarm: isToday
         ? homeAlarmSuggestion(now: now, day: selected, rows: rows, city: city, offsetMinutes: alarmOffset)

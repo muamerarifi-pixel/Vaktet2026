@@ -7,10 +7,13 @@ import 'package:flutter/services.dart';
 
 import '../logic/format.dart';
 import '../state/app_controller.dart';
+import '../state/notification_service.dart';
 import 'colors.dart';
 import 'dhikr.dart';
 import 'finger.dart';
 import 'month_view.dart';
+import 'muhasebe.dart';
+import 'muhasebe_windows.dart';
 import 'next_card.dart';
 import 'pulse.dart';
 import 'settings.dart';
@@ -19,6 +22,7 @@ import 'svg_icon.dart';
 import 'text.dart';
 import 'tree_interaction.dart';
 import 'today_view.dart';
+import 'umrah_guide.dart';
 import 'widgets.dart';
 
 const double _wideBreakpoint = 900;
@@ -88,6 +92,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controller.start();
+    _openAsked();
+  }
+
+  /// A tap on Muhasebe's reminder opens it, once the sky is on the screen.
+  Future<void> _openAsked() async {
+    if (!widget.controller.on(Feature.muhasebe)) return;
+    if (await NotificationService.takeOpen() != 'muhasebe') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showMuhasebe(context, widget.controller);
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
@@ -118,6 +133,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     if (state == AppLifecycleState.resumed) {
       widget.controller.start();
       if (!_resumed) setState(() => _resumed = true);
+      _openAsked();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       widget.controller.stop();
       DhikrWaterRipples.shared.clear();
@@ -450,6 +466,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
     final hints = c.on(Feature.hints);
     final alarm = c.on(Feature.homeAlarm) ? model.homeAlarm : null;
     final nafile = c.on(Feature.nafile) ? model.nafile : null;
+    final muhasebe = c.muhasebeDue;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return ValueListenableBuilder(
       valueListenable: _sheetShown,
@@ -484,6 +501,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
           final size = MediaQuery.sizeOf(context);
           if (c.on(Feature.landscape) && TreeInteraction.isTreeHit(details.localPosition, size)) return;
           final hit = c.tapDhikr();
+          if (hit == null) return;
           if (widget.skyMotion && !MediaQuery.disableAnimationsOf(context)) {
             DhikrWaterRipples.shared.spawn(details.localPosition, milestone: hit);
           }
@@ -558,6 +576,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    if (muhasebe) ...[MuhasebeCard(controller: c), const SizedBox(height: 8)],
                                     if (alarm != null) ...[HomeAlarm(alarm: alarm), const SizedBox(height: 8)],
                                     if (second != null) ...[second, const SizedBox(height: 4)],
                                     if (nafile != null) ...[SmallLine(text: nafile.text), const SizedBox(height: 4)],
@@ -571,7 +590,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
                         Positioned(
                           left: 16,
                           right: 16,
-                          bottom: bottomInset + 14 + (hints ? 44 : 0) + (nafile != null ? 24 : 0) + (second != null ? 24 : 0) + (alarm != null ? 48 : 0),
+                          bottom: bottomInset + 14 + (hints ? 44 : 0) + (nafile != null ? 24 : 0) + (second != null ? 24 : 0) + (alarm != null ? 48 : 0) + (muhasebe ? 52 : 0),
                           child: FadeTransition(
                             opacity: fadeOut,
                             child: Center(
@@ -773,6 +792,11 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    // with the Umrah button and Muhasebe both there, a small phone has no room for the name
+    final crowded =
+        controller.city.isUmrah &&
+        controller.on(Feature.muhasebe) &&
+        MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 400;
     return Center(
       heightFactor: 1,
       child: ConstrainedBox(
@@ -782,17 +806,54 @@ class _Header extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Brand(onSky: onSky),
+              Brand(onSky: onSky, wordmark: !crowded),
               const SizedBox(width: 12),
               // the city pill shrinks (with an ellipsis) before anything overflows
               Flexible(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (controller.city.isUmrah) ...[
+                      Tap(
+                        onTap: () => showUmrahGuide(context, controller),
+                        label: 'Udhëzuesi i Umres',
+                        child: Container(
+                          height: 40,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: onSky ? const Color(0x2CF5D27E) : const Color(0x20D4A23A),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: onSky ? const Color(0x78F5D27E) : const Color(0x55D4A23A),
+                            ),
+                          ),
+                          child: Text(
+                            'Umre',
+                            style: vt(
+                              13.5,
+                              800,
+                              color: onSky ? const Color(0xFFFFE8AE) : context.colors.accent,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     Flexible(
                       child: CityPicker(city: controller.city, onSelected: controller.setCity, onSky: onSky),
                     ),
                     const SizedBox(width: 8),
+                    if (controller.on(Feature.muhasebe)) ...[
+                      RoundIconButton(
+                        icon: muhasebeIcon,
+                        label: 'Muhasebe',
+                        onSky: onSky,
+                        onTap: () => showMuhasebe(context, controller),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     RoundIconButton(
                       icon: VIcon.settings,
                       label: 'Cilësimet',

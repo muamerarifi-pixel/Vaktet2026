@@ -65,3 +65,13 @@ int kosovoOffsetForDay(Day day) => kosovoOffsetAt(day.utcMs + 10 * msPerHour);
 
 /// The calendar date in Kosovo at an instant.
 Day kosovoToday(int nowUtcMs) => Day.fromUtcMs(nowUtcMs + kosovoOffsetAt(nowUtcMs) * msPerMinute);
+
+/// Offset from UTC in minutes at [utcMs] for a city (fixed offset for Mecca/Medina, EU rule for Kosovo).
+int cityOffsetAt(int utcMs, int? fixedUtcOffsetMin) => fixedUtcOffsetMin ?? kosovoOffsetAt(utcMs);
+
+/// Offset from UTC in minutes on [day] for a city.
+int cityOffsetForDay(Day day, int? fixedUtcOffsetMin) => fixedUtcOffsetMin ?? kosovoOffsetForDay(day);
+
+/// The local calendar date at [nowUtcMs] for a city.
+Day cityToday(int nowUtcMs, int? fixedUtcOffsetMin) =>
+    Day.fromUtcMs(nowUtcMs + cityOffsetAt(nowUtcMs, fixedUtcOffsetMin) * msPerMinute);

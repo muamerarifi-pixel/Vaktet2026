@@ -12,12 +12,12 @@ import 'test_fonts.dart';
 
 void main() {
   group('Features', () {
-    test('every feature is on at first (but the times on the sky), and switching one off is remembered', () async {
+    test('every feature is on at first (but Muhasebe, which is asked for), and switching one off is remembered', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final c = AppController(prefs: prefs, clock: () => 0);
       for (final f in Feature.values) {
-        expect(c.on(f), isTrue, reason: f.name);
+        expect(c.on(f), f != Feature.muhasebe, reason: f.name);
       }
       final before = c.settingsVersion.value;
       c.setFeature(Feature.nafile, false);

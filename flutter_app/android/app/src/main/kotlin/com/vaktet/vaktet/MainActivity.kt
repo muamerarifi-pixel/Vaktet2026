@@ -1,6 +1,9 @@
 package com.vaktet.vaktet
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,14 +16,34 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val NOTIF_CHANNEL = "com.vaktet.vaktet/notifications"
         private const val REQ_POST_NOTIFICATIONS = 4001
+        private const val REQ_SAVE_TEXT = 4002
+        private const val REQ_PICK_TEXT = 4003
+        private const val MAX_TEXT_BYTES = 8 * 1024 * 1024
     }
 
     private var pendingPermissionResult: MethodChannel.Result? = null
+
+    /** What a tapped notification asked to open, until the app takes it. */
+    private var openTarget: String? = null
+
+    /** The answer the app waits for while the user picks a file, and the text to save in it. */
+    private var pendingFile: MethodChannel.Result? = null
+    private var textToSave: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferFastestRefresh()
         PrayerNotifications.ensureChannel(this)
+        // not again when Android brings the app back with its old intent
+        val fromRecents = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (savedInstanceState == null && !fromRecents) {
+            openTarget = intent?.getStringExtra(MuhasebeReminder.EXTRA_OPEN)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(MuhasebeReminder.EXTRA_OPEN)?.let { openTarget = it }
     }
 
     override fun onResume() {
@@ -72,9 +95,85 @@ class MainActivity : FlutterActivity() {
                         VaktetWidgetProvider.saveScheduleAndRefresh(this, items)
                         result.success(true)
                     }
+                    "scheduleMuhasebe" -> {
+                        val at = call.argument<List<Number>>("at") ?: emptyList()
+                        MuhasebeReminder.schedule(this, at.map { it.toLong() }, call.argument<Boolean>("quiet") ?: false)
+                        result.success(true)
+                    }
+                    "showMuhasebe" -> {
+                        MuhasebeReminder.show(this)
+                        result.success(true)
+                    }
+                    "takeOpen" -> {
+                        result.success(openTarget)
+                        openTarget = null
+                    }
+                    "saveText" -> {
+                        textToSave = call.argument<String>("text")
+                        pickFile(
+                            Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .setType("application/json")
+                                .putExtra(Intent.EXTRA_TITLE, call.argument<String>("name")),
+                            REQ_SAVE_TEXT,
+                            result
+                        )
+                    }
+                    "pickText" -> pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), REQ_PICK_TEXT, result)
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun pickFile(intent: Intent, request: Int, result: MethodChannel.Result) {
+        pendingFile?.success(null)
+        pendingFile = result
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), request)
+        } catch (_: ActivityNotFoundException) {
+            pendingFile = null
+            result.error("no_picker", null, null)
+        }
+    }
+
+    @Deprecated("FlutterActivity still gives results this way")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQ_SAVE_TEXT && requestCode != REQ_PICK_TEXT) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = pendingFile ?: return
+        val text = textToSave
+        pendingFile = null
+        textToSave = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result.success(null)
+            return
+        }
+        try {
+            if (requestCode == REQ_SAVE_TEXT) {
+                val out = contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
+                out.use { it.write(text.orEmpty().toByteArray()) }
+                result.success(true)
+            } else {
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val buffer = java.io.ByteArrayOutputStream()
+                    val part = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(part)
+                        if (n < 0 || buffer.size() > MAX_TEXT_BYTES) break
+                        buffer.write(part, 0, n)
+                    }
+                    buffer.toByteArray()
+                } ?: throw java.io.IOException("no stream")
+                // too large to be a copy: an empty text, which the app refuses with a message
+                result.success(if (bytes.size > MAX_TEXT_BYTES) "" else String(bytes, Charsets.UTF_8))
+            }
+        } catch (_: Exception) {
+            if (requestCode == REQ_SAVE_TEXT) result.success(false) else result.success("")
+        }
     }
 
     private fun hasNotificationPermission(): Boolean {
