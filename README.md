@@ -11,13 +11,11 @@ nën një qiell që ndjek orën, me hënën e vërtetë dhe male në mjegull.
 
 [![Shkarko për Android](https://img.shields.io/badge/Android-vaktet--arm64.apk-1f6f5c?style=for-the-badge&logo=android&logoColor=white)](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/vaktet-arm64.apk)
 &nbsp;
-[![Shkarko për Windows Portable](https://img.shields.io/badge/Windows_Nativ-Portable_ZIP-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/Vaktet-Windows-Portable.zip)
-&nbsp;
 [![Shkarko për Windows MSI](https://img.shields.io/badge/Windows_Instalues-Vaktet.msi-005A9E?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/Vaktet.msi)
 &nbsp;
 [![Hape në shfletues](https://img.shields.io/badge/Hape_në_shfletues-Web-2b4a8a?style=for-the-badge&logo=googlechrome&logoColor=white)](https://vaktet.muamer-arifi.workers.dev)
 
-<sub>Versioni 1.9.14 · [vaktet-arm64.apk](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/vaktet-arm64.apk) · [Vaktet-Windows-Portable.zip](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/Vaktet-Windows-Portable.zip) · [Vaktet.msi (Instaluesi)](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/Vaktet.msi) · [të gjitha versionet](https://github.com/muamerarifi-pixel/Vaktet2026/releases)</sub>
+<sub>**Versioni 1.10.3** · [vaktet-arm64.apk](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/vaktet-arm64.apk) · [Vaktet.msi (Instaluesi)](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/Vaktet.msi) · [të gjitha versionet](https://github.com/muamerarifi-pixel/Vaktet2026/releases)</sub>
 
 <br>
 
@@ -57,6 +55,13 @@ Vaktet nuk është një tabelë e thatë me orë. Është qielli i Kosovës në 
 🔒 **Pa reklama, pa llogari, pa gjurmim** – asnjë e dhënë nuk largohet nga telefoni yt.
 
 ---
+
+## Risitë në versionin 1.10.3
+
+- **Vetëm pamja:** mbaje gishtin në një vend bosh të qiellit dhe gjithçka zhduket, mbeten vetëm qielli, pema dhe liqeni. Lëshoje gishtin dhe kthehet gjithçka.
+- **Pamje e re:** butona prej xhami të mjegullt, qiell, pemë dhe liqen të rivizatuar.
+- **Më i rrjedhshëm:** kartat rrëshqasin pa ngecje dhe qielli lëviz në hap me ekranin.
+- **Muhasebe:** një minutë para gjumit, brenda Vaktetit (ndizet te Cilësimet).
 
 ## Risitë në versionin 1.9.14 (Android & 100% Nativ Windows)
 
@@ -102,7 +107,6 @@ Vaktet nuk është një tabelë e thatë me orë. Është qielli i Kosovës në 
 ## Si ta marrësh
 
 **Windows (100% Nativ me Flutter – pa shfletues, pa internet)**
-- 💻 **Versioni Portabël ([Vaktet-Windows-Portable.zip](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/Vaktet-Windows-Portable.zip)):** Aplikacion 100% nativ Windows (C++ / Win32 / DirectX). Shkarkoni arkivin ZIP, zbërthejeni kudo në PC dhe klikoni `vaktet.exe`. Nuk kërkon instalim, nuk ka asnjë varësi nga Chrome/Edge/uebi dhe punon 100% offline.
 - 📦 **Instaluesi Zyrtar ([Vaktet.msi](https://github.com/muamerarifi-pixel/Vaktet2026/releases/latest/download/Vaktet.msi)):** Paketë instalimi Windows Installer (MSI) që vendos aplikacionin nativ në sistem, krijon shkurtoret zyrtare në menynë Start dhe Desktop, dhe ofron çinstalim të pastër.
 
 **Android**
