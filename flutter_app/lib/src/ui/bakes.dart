@@ -29,6 +29,14 @@ class Bakes extends ChangeNotifier {
   /// Whether something is still to be painted (for tests).
   bool get busy => _todo.isNotEmpty;
 
+  DateTime? _rushUntil;
+
+  /// The app is back after a while: the old light may be hours old, so the new one is painted at once, whole, and does
+  /// not wait for a finger to be lifted.
+  void rush() => _rushUntil = DateTime.now().add(const Duration(milliseconds: 600));
+
+  bool get _rushing => _rushUntil != null && DateTime.now().isBefore(_rushUntil!);
+
   /// Knows from here on when a finger is on the screen.
   void listen() {
     if (_listening) return;
@@ -83,13 +91,15 @@ class Bakes extends ChangeNotifier {
     if (SkyRest.shared.resting) return;
     final since = SchedulerBinding.instance.currentSystemFrameTimeStamp - _touched;
     final quiet = _fingers.isEmpty && (since.isNegative || since >= _afterTouch);
-    if (quiet && _todo.isNotEmpty) {
+    final rush = _rushing;
+    while ((quiet || rush) && _todo.isNotEmpty) {
       final bake = _todo.values.first;
       bake.steps.removeAt(0)();
       if (bake.steps.isEmpty) {
         _todo.remove(bake.owner);
         _done.add(bake);
       }
+      if (!rush) break;
     }
     if (_todo.isEmpty && _done.isNotEmpty) {
       final all = List.of(_done);

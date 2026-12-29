@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import '../logic/prayer.dart';
 import '../logic/sun_moon.dart';
 import 'bakes.dart';
+import 'bare_sky.dart';
 import 'colors.dart';
 import 'glass.dart';
 import 'landscape.dart';
@@ -2108,10 +2109,12 @@ extension on SkyCard {
         host == null
             ? sky
             : _StillPicture(stamp: (behind, forbidden, options, screen), controller: host.rest, child: sky),
-        child,
+        OnSky(child: child),
         if (nowFn != null && model.isToday)
           Positioned.fill(
-            child: _OrbNotes(model: model, full: true, now: nowFn, painter: front),
+            child: OnSky(
+              child: _OrbNotes(model: model, full: true, now: nowFn, painter: front),
+            ),
           ),
       ],
     );

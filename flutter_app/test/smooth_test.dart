@@ -72,6 +72,24 @@ void main() {
     await close(tester, c);
   });
 
+  testWidgets('back after hours, the new light is there at once, finger or not', (tester) async {
+    final c = await open(tester);
+    await frames(tester, 40);
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    now += 5 * 3600000;
+    for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    final finger = await tester.startGesture(const Offset(200, 420));
+    await frames(tester, 4);
+    expect(Bakes.shared.busy, isFalse);
+    await finger.up();
+    await frames(tester, 40);
+    await close(tester, c);
+  });
+
   testWidgets('a new minute waits until a card is closed', (tester) async {
     final c = await open(tester);
     await frames(tester, 40);
