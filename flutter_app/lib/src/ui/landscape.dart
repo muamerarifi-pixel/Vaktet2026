@@ -24,7 +24,10 @@ import 'tree_interaction.dart';
 /// Laid out in a box at the bottom of the screen: x from 0 to 400 across, v from 0 (the top of the box) to 100
 /// (the bottom of the screen); the far range rises a little above the box.
 class Landscape {
-  Landscape({required this.size, required this.pal, required this.scene, required this.dim});
+  Landscape({required this.size, required this.pal, required this.scene, required this.dim, this.mosque = false});
+
+  /// Fridays: a mosque stands across the lake.
+  final bool mosque;
 
   final Size size;
   final SkyPalette pal;
@@ -252,6 +255,171 @@ class Landscape {
       _wood(canvas, i);
     }
     _villages(canvas);
+    if (mosque) _mosque(canvas);
+  }
+
+  /// Fridays: a small mosque on a spit of land across the lake, as the old towns of Kosovo have them: a hall under one
+  /// dome, a porch with three small ones, and a slender minaret. By day it is pale stone in the haze; as it gets dark
+  /// its windows and the minaret's balcony are lit, and the lake mirrors them.
+  void _mosque(Canvas canvas) {
+    final cx = w - 27 * u, foot = y(_waterV - .6);
+    Offset p(double dx, double up) => Offset(cx + dx * u, foot - up * u);
+    Rect box(double left, double right, double from, double to) => Rect.fromPoints(p(left, to), p(right, from));
+
+    final dusk = 1 - _day;
+    final stone = _layer(Color.lerp(_ink, const Color(0xFFE2D9C8), .72 * _day + .13 * dusk + .05 * moonlight)!, .9);
+    final lead = _layer(Color.lerp(_ink, const Color(0xFF66788A), .74 * _day + .12 * dusk + .08 * moonlight)!, .9);
+    final ground = _layer(_ink, .9);
+    // the side towards the sun (or the moon) is lighter
+    final fromLeft = (_day > .3 ? sunX : (scene.moon.up ? scene.moon.x : .2)) < .8;
+    Paint shaded(Color c, Rect r) {
+      final light = dim(Color.lerp(c, Colors.white, .05 + .12 * _day + .07 * moonlight)!);
+      final shade = dim(Color.lerp(c, _shadowAir, .18 + .14 * _day)!);
+      return Paint()
+        ..shader = ui.Gradient.linear(
+          r.centerLeft,
+          r.centerRight,
+          fromLeft ? [light, dim(c), shade] : [shade, dim(c), light],
+          const [0, .45, 1],
+        );
+    }
+
+    void block(double left, double right, double from, double to, [Color? c]) {
+      final r = box(left, right, from, to);
+      canvas.drawRect(r, shaded(c ?? stone, r));
+    }
+
+    void dome(double at, double half, double from, double rise) {
+      final r = box(at - half, at + half, from, from + rise);
+      final path = Path()
+        ..moveTo(r.left, r.bottom)
+        ..cubicTo(r.left, r.top + r.height * .42, r.left + r.width * .2, r.top + r.height * .04, r.center.dx, r.top)
+        ..cubicTo(r.right - r.width * .2, r.top + r.height * .04, r.right, r.top + r.height * .42, r.right, r.bottom)
+        ..close();
+      canvas.drawPath(path, shaded(lead, r));
+    }
+
+    final brass = dim(Color.lerp(lead, const Color(0xFFE9C46A), .35 + .4 * _day)!);
+    void finial(double at, double from, double tall) {
+      canvas.drawLine(
+        p(at, from),
+        p(at, from + tall * .55),
+        Paint()
+          ..color = brass
+          ..strokeWidth = .28 * u,
+      );
+      final c = p(at, from + tall * .78), r = tall * .24 * u;
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        -math.pi * .28,
+        math.pi * 1.56,
+        false,
+        Paint()
+          ..color = brass
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = .26 * u,
+      );
+    }
+
+    // its light on the evening air, under everything
+    if (dusk > .1) {
+      final c = p(-2, 7), r = 34 * u;
+      canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..shader = ui.Gradient.radial(c, r, [
+            dim(const Color(0xFFFFB45E)).withValues(alpha: .17 * dusk),
+            dim(const Color(0xFFFFB45E)).withValues(alpha: 0),
+          ]),
+      );
+    }
+
+    // the spit of land it stands on
+    canvas.drawPath(
+      Path()
+        ..moveTo(p(-38, -1).dx, p(0, -1).dy)
+        ..cubicTo(p(-30, 0).dx, p(0, .9).dy, p(-26, 0).dx, p(0, 1.3).dy, p(-16, 0).dx, p(0, 1.3).dy)
+        ..lineTo(w + 4, p(0, 1.6).dy)
+        ..lineTo(w + 4, p(0, -1).dy)
+        ..close(),
+      Paint()..color = dim(ground),
+    );
+
+    // the minaret, a little behind the hall
+    const m = 14.6;
+    block(m - 1.7, m + 1.7, .8, 11);
+    block(m - 1.05, m + 1.05, 11, 31);
+    block(m - .85, m + .85, 31, 36.5);
+    block(m - 1.35, m + 1.35, 29.4, 30.1);
+    block(m - 1.8, m + 1.8, 30.1, 31.5);
+    final cone = box(m - 1.2, m + 1.2, 36.5, 44.5);
+    canvas.drawPath(
+      Path()
+        ..moveTo(cone.left, cone.bottom)
+        ..lineTo(cone.center.dx, cone.top)
+        ..lineTo(cone.right, cone.bottom)
+        ..close(),
+      shaded(lead, cone),
+    );
+    finial(m, 44.2, 3);
+
+    // the hall under its dome
+    block(-11, 11, .8, 11.5);
+    block(-11.5, 11.5, 11.2, 12);
+    for (final at in const [-10.2, 10.2]) {
+      block(at - .8, at + .8, 12, 13.4);
+      dome(at, .95, 13.4, 1.3);
+    }
+    block(-8.4, 8.4, 12, 14.8);
+    dome(0, 8.8, 14.8, 9.2);
+    finial(0, 23.8, 3.4);
+
+    // the porch and its three small domes
+    block(-24, -11, .8, 6.6);
+    block(-24.4, -11, 6.4, 7);
+    for (final at in const [-21.8, -17.5, -13.2]) {
+      dome(at, 2, 7, 2.3);
+    }
+
+    // windows: dark by day, lit when it gets dark
+    final pane = dim(Color.lerp(Color.lerp(stone, _ink, .62)!, const Color(0xFFFFC777), _smooth(dusk * 1.5))!);
+    void window(double at, double from, double half, double tall) {
+      final r = box(at - half, at + half, from, from + tall);
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(r, topLeft: Radius.circular(half * u), topRight: Radius.circular(half * u)),
+        Paint()..color = pane,
+      );
+    }
+
+    for (final at in const [-7.2, -2.4, 2.4, 7.2]) {
+      window(at, 2.4, .85, 3.3);
+    }
+    for (final at in const [-4.8, 0.0, 4.8]) {
+      window(at, 7.6, .7, 2.3);
+    }
+    for (final at in const [-6.0, -3.0, 0.0, 3.0, 6.0]) {
+      window(at, 12.7, .4, 1.3);
+    }
+    for (final at in const [-21.8, -17.5, -13.2]) {
+      window(at, .8, 1.35, 4.4);
+    }
+
+    // the balcony's lamps
+    if (dusk > .1) {
+      final lamp = dim(const Color(0xFFFFD391));
+      final c = p(m, 31.8), r = 5.5 * u;
+      canvas.drawCircle(
+        c,
+        r,
+        Paint()..shader = ui.Gradient.radial(c, r, [lamp.withValues(alpha: .5 * dusk), lamp.withValues(alpha: 0)]),
+      );
+      for (final at in const [-1.5, -.5, .5, 1.5]) {
+        canvas.drawCircle(p(m + at, 31.8), .3 * u, Paint()..color = lamp.withValues(alpha: dusk.clamp(0.0, 1.0)));
+      }
+    }
+    _mistBand(canvas, _waterV, .22);
   }
 
   /// The windows of a few houses across the lake, high enough on the near hills to be mirrored in it. They go out
@@ -696,18 +864,4 @@ class Landscape {
 double _smooth(double x) {
   final t = x.clamp(0.0, 1.0);
   return t * t * (3 - 2 * t);
-}
-
-/// An eight-pointed star (two squares, one turned by 45°): the Friday mark.
-Path khatam(Offset c, double r) {
-  final path = Path();
-  for (var k = 0; k < 2; k++) {
-    for (var i = 0; i < 4; i++) {
-      final a = k * math.pi / 4 + i * math.pi / 2;
-      final p = c + Offset(math.cos(a), math.sin(a)) * r;
-      i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-    }
-    path.close();
-  }
-  return path;
 }

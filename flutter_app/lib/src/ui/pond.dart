@@ -117,6 +117,7 @@ class PondPainter extends CustomPainter {
     required this.scene,
     required this.dim,
     required this.dark,
+    this.mosque = false,
     required this.live,
     required this.pixelRatio,
     required this.programs,
@@ -129,13 +130,13 @@ class PondPainter extends CustomPainter {
   final SkyPalette pal;
   final SkyScene scene;
   final Color Function(Color) dim;
-  final bool dark, live, programs;
+  final bool dark, live, programs, mosque;
   final double pixelRatio;
   final Object behindKey;
   final void Function(Canvas canvas, Size size) paintBehind;
 
   static ui.FragmentShader? _shader;
-  late final Landscape _land = Landscape(size: screen, pal: pal, scene: scene, dim: dim);
+  late final Landscape _land = Landscape(size: screen, pal: pal, scene: scene, dim: dim, mosque: mosque);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -194,6 +195,7 @@ class PondPainter extends CustomPainter {
       old.pal != pal ||
       old.dark != dark ||
       old.live != live ||
+      old.mosque != mosque ||
       old.programs != programs ||
       old.pixelRatio != pixelRatio ||
       old.behindKey != behindKey;

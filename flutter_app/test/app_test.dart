@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktet/src/app.dart';
 import 'package:vaktet/src/logic/day.dart';
 import 'package:vaktet/src/state/app_controller.dart';
+import 'package:vaktet/src/ui/sky.dart';
 import 'package:vaktet/src/ui/next_card.dart';
 import 'package:vaktet/src/ui/settings.dart';
 
@@ -518,19 +519,26 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('Friday: the countdown is gold; the night before, the sky is full of stars', (tester) async {
+  testWidgets('Friday: a mosque across the lake; the night before, the sky is full of stars', (tester) async {
+    bool mosque() => tester.widget<SkyCard>(find.byType(SkyCard)).options.mosque;
     // Friday 9 October 2026, 11:00 in Kosovo
-    final gold = find.byWidgetPredicate((w) => w is ShaderMask && w.blendMode == BlendMode.srcIn);
-    final frosted = find.byWidgetPredicate((w) => w is ShaderMask && w.blendMode == BlendMode.modulate);
     var c = await _open(tester, at: DateTime.utc(2026, 10, 9, 9).millisecondsSinceEpoch);
-    expect(gold, findsOneWidget);
-    expect(frosted, findsNothing);
+    expect(mosque(), isTrue);
+    expect(find.byType(ShaderMask), findsNothing); // the countdown is white, as on other days
     await _close(tester);
     c.dispose();
-    // Saturday: plain white
+    // Thursday evening too
+    c = await _open(tester, at: DateTime.utc(2026, 10, 8, 19).millisecondsSinceEpoch);
+    expect(mosque(), isTrue);
+    await _close(tester);
+    c.dispose();
+    // not on Saturday, and not when it is switched off
     c = await _open(tester);
-    expect(gold, findsNothing);
-    expect(frosted, findsNothing);
+    expect(mosque(), isFalse);
+    await _close(tester);
+    c.dispose();
+    c = await _open(tester, prefs: {'f_fridayLook': false}, at: DateTime.utc(2026, 10, 9, 9).millisecondsSinceEpoch);
+    expect(mosque(), isFalse);
     await _close(tester);
     c.dispose();
     // Thursday 8 October 2026 at 21:00 is Friday night; at 15:00 it is not yet

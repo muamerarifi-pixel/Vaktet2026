@@ -39,7 +39,7 @@ enum Feature {
   ),
   fridayLook(
     'Pamja e xhumasë',
-    'Të premteve koha e mbetur shkëlqen në ar, dhe natën e xhumasë qielli mbushet me yje.',
+    'Të premteve një xhami ngrihet përtej liqenit, me dritare të ndezura natën, dhe natën e xhumasë qielli mbushet me yje.',
     true,
   ),
   landscape(

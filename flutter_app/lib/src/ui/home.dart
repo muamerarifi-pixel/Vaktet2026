@@ -570,6 +570,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
       landscape: c.on(Feature.landscape),
       life: c.on(Feature.skyLife),
       fridayNight: friday && model.fridayNightAt(c.viewNow),
+      mosque: friday && (model.friday || model.fridayNightAt(c.viewNow)),
     );
     final card = model.card;
     final second = card?.altText == null
@@ -650,7 +651,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
                       countdownWeight: c.countdownWeight,
                       countdownSize: c.countdownSize,
                       countdownFont: c.countdownFont.family,
-                      gold: friday && model.friday,
                       reveal: _sheet,
                       options: options,
                     ),

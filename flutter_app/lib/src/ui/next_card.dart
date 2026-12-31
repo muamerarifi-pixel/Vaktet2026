@@ -24,15 +24,11 @@ class NextCard extends StatelessWidget {
     this.options = const SkyOptions(),
     this.countdownWeight = 900,
     this.countdownFont,
-    this.gold = false,
     this.countdownSize = 1.0,
   });
 
   /// The countdown's own font (null: the app's font).
   final String? countdownFont;
-
-  /// The countdown is gold (Fridays).
-  final bool gold;
 
   /// Full screen: how big the countdown is (1 = normal).
   final double countdownSize;
@@ -65,7 +61,6 @@ class NextCard extends StatelessWidget {
         vw: width,
         weight: countdownWeight,
         family: countdownFont,
-        gold: gold,
       ),
       SkyMode.full => _FullScreen(
         card: card,
@@ -74,7 +69,6 @@ class NextCard extends StatelessWidget {
         weight: countdownWeight,
         reveal: reveal,
         family: countdownFont,
-        gold: gold,
         scale: countdownSize,
       ),
     };
@@ -221,14 +215,6 @@ class _CurrentPrayerPill extends StatelessWidget {
   }
 }
 
-/// The metallic gold of the Friday countdown: light, deep and light again, like polished gold.
-const LinearGradient _goldShine = LinearGradient(
-  begin: Alignment(-1, -1),
-  end: Alignment(1, 1),
-  colors: [Color(0xFFFFF4CF), Color(0xFFF0CB6E), Color(0xFFB98A2E), Color(0xFFF7E2A0), Color(0xFFD4A445)],
-  stops: [0, .32, .52, .72, 1],
-);
-
 /// The widest digit of a font at a size (and the phone's text size), so every digit can sit in a cell of the
 /// same width.
 final Map<String, double> _digitWidths = {};
@@ -253,7 +239,7 @@ double _widestDigit(TextStyle style, TextScaler scaler) {
 
 /// The big `HH:MM:SS`: the hours and minutes large, the seconds smaller beside them, the colons a touch softer.
 /// Each digit sits in a cell of the same width, so the numbers never jump, and when it changes it fades softly
-/// into the next one. In a font of its own (picked in the settings), and on Fridays in gold.
+/// into the next one. In a font of its own (picked in the settings).
 class CountdownNumber extends StatelessWidget {
   const CountdownNumber({
     super.key,
@@ -263,7 +249,6 @@ class CountdownNumber extends StatelessWidget {
     required this.center,
     this.full = false,
     this.family,
-    this.gold = false,
     this.color,
   });
 
@@ -286,9 +271,6 @@ class CountdownNumber extends StatelessWidget {
   /// The countdown's own font, or null for the app's font.
   final String? family;
 
-  /// Polished gold (Fridays).
-  final bool gold;
-
   @override
   Widget build(BuildContext context) {
     var base = vt(
@@ -297,7 +279,7 @@ class CountdownNumber extends StatelessWidget {
       color: color ?? _white,
       ls: family == null ? (full ? -.03 : -.025) : 0,
       height: 1,
-      shadows: gold ? null : kSkyShadow,
+      shadows: kSkyShadow,
     );
     if (family != null) {
       base = base.copyWith(
@@ -332,7 +314,7 @@ class CountdownNumber extends StatelessWidget {
     );
 
     final parts = text.split(':');
-    Widget number = Semantics(
+    final number = Semantics(
       label: text,
       excludeSemantics: true,
       child: Row(
@@ -347,13 +329,6 @@ class CountdownNumber extends StatelessWidget {
         ],
       ),
     );
-    if (gold) {
-      number = ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback: (bounds) => _goldShine.createShader(bounds),
-        child: number,
-      );
-    }
     return FittedBox(fit: BoxFit.scaleDown, alignment: center ? Alignment.center : Alignment.centerLeft, child: number);
   }
 }
@@ -500,7 +475,6 @@ class _Normal extends StatelessWidget {
     required this.vw,
     required this.weight,
     this.family,
-    this.gold = false,
   });
 
   final TodayModel model;
@@ -509,7 +483,6 @@ class _Normal extends StatelessWidget {
   final double vw;
   final int weight;
   final String? family;
-  final bool gold;
 
   @override
   Widget build(BuildContext context) {
@@ -538,7 +511,6 @@ class _Normal extends StatelessWidget {
                 weight: weight,
                 center: false,
                 family: family,
-                gold: gold && warn == null,
                 color: warn,
               );
             },
@@ -615,7 +587,6 @@ class _FullScreen extends StatelessWidget {
     required this.weight,
     this.reveal,
     this.family,
-    this.gold = false,
     this.scale = 1.0,
   });
 
@@ -625,7 +596,6 @@ class _FullScreen extends StatelessWidget {
   final int weight;
   final Animation<double>? reveal;
   final String? family;
-  final bool gold;
 
   /// How big the countdown is (1 = normal), from the settings.
   final double scale;
@@ -648,7 +618,6 @@ class _FullScreen extends StatelessWidget {
                 center: true,
                 full: true,
                 family: family,
-                gold: gold && warn == null,
                 color: warn,
               );
             },

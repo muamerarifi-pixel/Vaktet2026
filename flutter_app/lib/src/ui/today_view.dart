@@ -9,7 +9,6 @@ import '../state/app_controller.dart';
 import 'colors.dart';
 import 'glass.dart';
 import 'muhasebe.dart';
-import 'landscape.dart' show khatam;
 import 'next_card.dart';
 import 'sky.dart';
 import 'svg_icon.dart';
@@ -50,7 +49,6 @@ class TodayPanel extends StatelessWidget {
             clock: clock,
             countdownWeight: c.countdownWeight,
             countdownFont: c.countdownFont.family,
-            gold: model.friday && c.on(Feature.fridayLook),
           ),
           if (model.alarm != null) AlarmCard(alarm: model.alarm!),
           if (c.muhasebeDue) ...[const SizedBox(height: 12), Center(child: MuhasebeCard(controller: c))],
@@ -153,8 +151,6 @@ class DateRow extends StatelessWidget {
   }
 }
 
-const Color _gold = Color(0xFFF1CF7A);
-
 /// The colour of the dot before a note: Kosovo's blue, the green of Islam, the Takvim's silver.
 Color _noteColor(NoteKind k, {required bool onSky, required VaktetColors colors}) => switch (k) {
   NoteKind.national => onSky ? const Color(0xFF8FB4FF) : const Color(0xFF2F5BC4),
@@ -201,6 +197,9 @@ class DayNotes extends StatelessWidget {
     final notes = all.take(onSky ? (short ? 1 : 3) : 6).toList();
     if (!friday && notes.isEmpty) return const SizedBox.shrink();
     final chips = <Widget>[
+      // the colour of the mosque's lit windows
+      if (friday)
+        _NoteChip(text: 'Xhuma mubarek', dot: onSky ? const Color(0xFFFFC777) : const Color(0xFFC98A2B), onSky: onSky),
       for (final n in notes)
         _NoteChip(
           text: noteText(n, today: c.isToday),
@@ -213,76 +212,11 @@ class DayNotes extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (friday) _FridayMark(onSky: onSky),
-          if (friday && chips.isNotEmpty) const SizedBox(height: 7),
           if (chips.isNotEmpty) Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: chips),
         ],
       ),
     );
   }
-}
-
-/// Fridays: a small eight-pointed star in gold and "Xhuma mubarek", with a hairline on each side.
-class _FridayMark extends StatelessWidget {
-  const _FridayMark({required this.onSky});
-
-  final bool onSky;
-
-  @override
-  Widget build(BuildContext context) {
-    final gold = onSky ? _gold : const Color(0xFF9A7220);
-    Widget line(bool left) => Container(
-      width: 22,
-      height: 1,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [gold.withValues(alpha: 0), gold.withValues(alpha: .7)],
-          begin: left ? Alignment.centerLeft : Alignment.centerRight,
-          end: left ? Alignment.centerRight : Alignment.centerLeft,
-        ),
-      ),
-    );
-    return Semantics(
-      label: 'E xhuma, Xhuma mubarek',
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          line(true),
-          const SizedBox(width: 8),
-          CustomPaint(size: const Size(11, 11), painter: _KhatamPainter(gold)),
-          const SizedBox(width: 7),
-          Text(
-            'Xhuma mubarek',
-            style: vt(13, 720, color: gold, ls: .04, height: 1.3, shadows: onSky ? kSkyShadow : null),
-          ),
-          const SizedBox(width: 8),
-          line(false),
-        ],
-      ),
-    );
-  }
-}
-
-class _KhatamPainter extends CustomPainter {
-  _KhatamPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawPath(
-      khatam(size.center(Offset.zero), size.shortestSide / 2),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..strokeJoin = StrokeJoin.round
-        ..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_KhatamPainter old) => old.color != color;
 }
 
 class _NoteChip extends StatelessWidget {

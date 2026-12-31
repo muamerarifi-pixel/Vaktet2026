@@ -897,7 +897,7 @@ enum SkyLayer {
 
 /// What the sky shows, as picked in the settings.
 class SkyOptions {
-  const SkyOptions({this.landscape = true, this.life = true, this.fridayNight = false});
+  const SkyOptions({this.landscape = true, this.life = true, this.fridayNight = false, this.mosque = false});
 
   /// The mountains and the lake under the full-screen sky.
   final bool landscape;
@@ -908,12 +908,19 @@ class SkyOptions {
   /// The night before Friday (Thursday evening until dawn): many more stars.
   final bool fridayNight;
 
-  @override
-  bool operator ==(Object other) =>
-      other is SkyOptions && other.landscape == landscape && other.life == life && other.fridayNight == fridayNight;
+  /// Friday and the night before it: a mosque across the lake.
+  final bool mosque;
 
   @override
-  int get hashCode => Object.hash(landscape, life, fridayNight);
+  bool operator ==(Object other) =>
+      other is SkyOptions &&
+      other.landscape == landscape &&
+      other.life == life &&
+      other.fridayNight == fridayNight &&
+      other.mosque == mosque;
+
+  @override
+  int get hashCode => Object.hash(landscape, life, fridayNight, mosque);
 }
 
 class SkyPainter extends CustomPainter {
@@ -1032,7 +1039,7 @@ class SkyPainter extends CustomPainter {
         if (_full && life && !_land) _paintFireflies(canvas, size, t);
       case SkyLayer.land:
         if (_land) {
-          Landscape(size: size, pal: pal, scene: scene, dim: _k).paintLand(canvas);
+          Landscape(size: size, pal: pal, scene: scene, dim: _k, mosque: options.mosque).paintLand(canvas);
         } else {
           _hills(canvas, size, pal);
         }
@@ -2016,13 +2023,14 @@ extension on SkyCard {
     final water = Landscape.waterFor(screen);
     final waterBottom = screen.height - Landscape.heightFor(screen) * .12;
     final shoreTop = screen.height - Landscape.heightFor(screen) * .66;
-    final behind = (model.scene, dark, options.fridayNight, programs);
+    final behind = (model.scene, dark, options.fridayNight, options.mosque, programs);
     final pond = PondPainter(
       screen: screen,
       pal: back.palette,
       scene: model.scene,
       dim: back.dimmed,
       dark: dark,
+      mosque: options.mosque,
       live: clock != null,
       pixelRatio: ratio,
       programs: programs,
