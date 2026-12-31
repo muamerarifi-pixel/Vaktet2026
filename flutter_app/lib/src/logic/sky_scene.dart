@@ -239,6 +239,14 @@ const List<(int, double, int)> treeYear = [
 
 int dayOfYear(Day day) => day.epochDay - Day(day.y, 1, 1).epochDay + 1;
 
+/// How far down the mountains the snow lies on [day], 0–1.
+double peakSnowOn(Day day) {
+  final d = dayOfYear(day).toDouble();
+  final x = d < 200 ? d + 365 : d;
+  if (x <= 302 || x >= 540) return 0;
+  return _q(x < 352 ? _smooth((x - 302) / 50) : (x <= 436 ? 1 : _smooth((540 - x) / 104)), 1 / 50);
+}
+
 /// The hills' colour on [day], blended between the seasons.
 int seasonColor(Day day) {
   final d = dayOfYear(day).toDouble();
@@ -343,6 +351,7 @@ class SkyScene {
     this.treeFruit = 0,
     this.treeFallen = 0,
     this.treeSnow = 0,
+    this.peakSnow = 0,
   });
 
   /// The colours of the sky, melting from one prayer time into the next.
@@ -372,6 +381,9 @@ class SkyScene {
   final double treeFruit;
   final double treeFallen;
   final double treeSnow;
+
+  /// How far down the mountains the snow lies: from the first snow of November to the last patches in June.
+  final double peakSnow;
 
   /// The temporal hour, 0–24.
   final double hour;
@@ -424,7 +436,8 @@ class SkyScene {
       other.treeBlossom == treeBlossom &&
       other.treeFruit == treeFruit &&
       other.treeFallen == treeFallen &&
-      other.treeSnow == treeSnow;
+      other.treeSnow == treeSnow &&
+      other.peakSnow == peakSnow;
 
   @override
   int get hashCode => Object.hash(
@@ -441,6 +454,7 @@ class SkyScene {
     treeFruit,
     treeFallen,
     treeSnow,
+    peakSnow,
   );
 }
 
@@ -532,5 +546,6 @@ SkyScene skySceneAt(List<PrayerRow> rows, int now, Day day, {bool warmClimate = 
     treeFruit: warmClimate ? 0.0 : treeExtras(day).$2,
     treeFallen: warmClimate ? 0.0 : treeExtras(day).$3,
     treeSnow: warmClimate ? 0.0 : treeExtras(day).$4,
+    peakSnow: warmClimate ? 0.0 : peakSnowOn(day),
   );
 }

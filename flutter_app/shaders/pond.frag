@@ -63,7 +63,7 @@ void main() {
   float t = uTime;
 
   // lying away from the eye: far water is small and flat, near water wide
-  float z = 1. / (d * .95 + .10);
+  float z = 1. / (d * .95 + .0565);
   vec2 w = vec2((p.x / uSize.y - 1.6) * z * 1.15, z * 2.3);
 
   // patches of calm between patches of breeze

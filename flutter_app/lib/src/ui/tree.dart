@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+import 'relief.dart';
+
 /// What the tree looks like now: how much of it is in leaf, the season's extras, and its colours in this light.
 class TreeLook {
   const TreeLook({
@@ -17,6 +19,8 @@ class TreeLook {
     required this.bark,
     required this.barkLit,
     required this.ground,
+    required this.turf,
+    required this.turfLit,
     required this.shade,
     required this.mid,
     required this.light,
@@ -39,7 +43,7 @@ class TreeLook {
 
   /// How much light falls on it, and how much of it is daylight.
   final double lit, day;
-  final Color bark, barkLit, ground;
+  final Color bark, barkLit, ground, turf, turfLit;
   final Color shade, mid, light, crest;
   final Color snowColor, reed, reedLit, plume, stone, stoneLit, blossomWhite, blossomPink;
   final List<Color> fallenColors;
@@ -56,7 +60,20 @@ class TreeLook {
       step(lit, 40),
       step(day, 40),
       for (final c in [
-        bark, barkLit, ground, shade, mid, light, crest, snowColor, reedLit, stoneLit, blossomPink, ...fallenColors, //
+        bark,
+        barkLit,
+        ground,
+        shade,
+        mid,
+        light,
+        crest,
+        snowColor,
+        reedLit,
+        stoneLit,
+        turf,
+        turfLit,
+        blossomPink,
+        ...fallenColors, //
       ]) ...[step(c.r, 96), step(c.g, 96), step(c.b, 96)],
     ]);
   }
@@ -306,7 +323,7 @@ class BigTree {
         final n = nodes[i];
         points.add(n.p);
         // the trunk spreads into its roots
-        final flare = i < 25 ? 1 + 1.05 * math.exp(n.p.dy / 6.5) + .10 * math.exp(n.p.dy / 22) : 1.0;
+        final flare = i < 25 ? 1 + .95 * math.exp(n.p.dy / 7.5) + .12 * math.exp(n.p.dy / 24) : 1.0;
         half.add(n.r * math.min(flare, 2.5));
         if (n.kids.isEmpty) break;
         var big = n.kids.first;
@@ -320,22 +337,24 @@ class BigTree {
       }
       if (points.length > 1) limbs.add((points: points, half: half, thick: half.reduce(math.max)));
     }
-    // its roots, taking hold of the bank
-    for (final (to, w) in const [
-      (Offset(-15, 5.0), 1.5),
-      (Offset(14.5, 5.2), 1.7),
-      (Offset(-7, 6.4), 1.3),
-      (Offset(6.5, 6.6), 1.2),
+    // its roots: they leave the trunk well above the ground, run out along it and go under
+    for (final (to, bend, w) in const [
+      (Offset(-20, 3.8), Offset(-4.6, 1.2), 1.9),
+      (Offset(19, 4.1), Offset(4.9, 1.0), 2.0),
+      (Offset(-12.5, 6.4), Offset(-3.4, 2.2), 1.7),
+      (Offset(12, 6.8), Offset(3.4, 2.4), 1.7),
+      (Offset(-1.5, 7.6), Offset(-1.2, 2.6), 1.7),
     ]) {
-      final from = Offset(to.dx * .16, -2.6);
-      final ctrl = Offset(to.dx * .42, 1.6);
+      final from = Offset(to.dx * .10, -8.5);
       final points = <Offset>[], half = <double>[];
-      for (var i = 0; i <= 9; i++) {
-        final s = i / 9, u = 1 - s;
-        points.add(from * (u * u) + ctrl * (2 * u * s) + to * (s * s));
-        half.add(w * (1 - s) + .12);
+      for (var i = 0; i <= 14; i++) {
+        final s = i / 14, u = 1 - s;
+        // a root is never quite straight
+        final wave = math.sin(s * 7 + to.dx) * .45 * s * u * 4;
+        points.add(from * (u * u) + bend * (2 * u * s) + to * (s * s) + Offset(0, wave * .5));
+        half.add(w * math.pow(1 - s, .75) + .10);
       }
-      limbs.add((points: points, half: half, thick: .6));
+      limbs.add((points: points, half: half, thick: .79));
     }
     limbs.sort((a, b) => b.thick.compareTo(a.thick));
 
@@ -514,6 +533,7 @@ class BigTree {
 
   /// Paints the tree, its foot at (0, 0) of [canvas], in its own units.
   void paint(Canvas canvas, TreeLook look) {
+    _shadow(canvas, look);
     _fallenLeaves(canvas, look);
     _reeds(canvas, look, front: false);
     // the leaves behind the limbs
@@ -523,6 +543,65 @@ class BigTree {
     if (look.blossom > .02) _bloom(canvas, look);
     _stones(canvas, look);
     _reeds(canvas, look, front: true);
+    _grass(canvas, look);
+  }
+
+  /// Its weight on the ground: dark close round the foot, and a long soft shadow away from the light.
+  void _shadow(Canvas canvas, TreeLook look) {
+    void pool(Offset at, double wide, double flat, double much) {
+      canvas.save();
+      canvas.translate(at.dx, at.dy);
+      canvas.scale(1, flat);
+      canvas.drawCircle(
+        Offset.zero,
+        wide,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset.zero,
+            wide,
+            [
+              Color.from(alpha: much, red: 0, green: .01, blue: .03),
+              Color.from(alpha: much * .62, red: 0, green: .01, blue: .03),
+              const Color(0x00000000),
+            ],
+            const [0, .45, 1],
+          ),
+      );
+      canvas.restore();
+    }
+
+    pool(Offset(-look.side * 17, 4.6), 46, .115, .16 + .26 * look.lit);
+    pool(const Offset(0, 4.2), 23, .22, .62);
+  }
+
+  /// The grass that grows round its foot and over its roots, so it stands in the ground and not on it.
+  void _grass(Canvas canvas, TreeLook look) {
+    final rnd = math.Random(912);
+    final blades = Blades();
+    final bare = 1 - .45 * look.snow;
+    for (var row = 0; row < 4; row++) {
+      final down = 2.4 + row * 2.0;
+      for (var x = -31.0; x < 31; x += .34 + rnd.nextDouble() * .42) {
+        // thick where the roots go under, open before the trunk
+        final edge = ((x.abs() - 5) / 13).clamp(0.0, 1.0);
+        final fade = ((31 - x.abs()) / 9).clamp(0.0, 1.0);
+        final clump = valueNoise(x * .28, row * 3.1, 5);
+        if (clump * (.35 + .75 * math.max(edge, row / 4)) * fade * bare < .27) continue;
+        final y = down + rnd.nextDouble() * 1.7 - (x * x) * .0011;
+        final tall = (1.5 + 3.6 * clump * rnd.nextDouble()) * (.75 + .25 * bare);
+        final lit = (.25 + .75 * rnd.nextDouble()) * (1 - .13 * row);
+        blades.add(
+          x,
+          y,
+          tall,
+          (rnd.nextDouble() - .45) * tall * .8,
+          .20 + .10 * rnd.nextDouble(),
+          Color.lerp(look.turf, look.ground, .55)!,
+          Color.lerp(look.turf, look.turfLit, lit)!,
+        );
+      }
+    }
+    blades.paint(canvas);
   }
 
   void _wood(Canvas canvas, TreeLook look) {
@@ -538,8 +617,8 @@ class BigTree {
         ..shader = ui.Gradient.linear(
           const Offset(0, -100),
           const Offset(0, 5),
-          [look.bark, look.bark, look.ground],
-          const [0, .62, 1],
+          [look.bark, look.bark, Color.lerp(look.bark, look.ground, .55)!],
+          const [0, .74, 1],
         ),
     );
     // light along the side that faces it, on the limbs thick enough to be round

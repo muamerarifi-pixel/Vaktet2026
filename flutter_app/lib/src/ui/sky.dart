@@ -1044,7 +1044,7 @@ class SkyPainter extends CustomPainter {
           _hills(canvas, size, pal);
         }
       case SkyLayer.shore:
-        if (_land) Landscape(size: size, pal: pal, scene: scene, dim: _k).paintShore(canvas);
+        if (_land) Landscape(size: size, pal: pal, scene: scene, dim: _k, mosque: options.mosque).paintShore(canvas);
       case SkyLayer.front:
         _veil(canvas, size);
         // the full-screen sky has its shade in its own picture, and no sheen of glass over it
@@ -2022,7 +2022,7 @@ extension on SkyCard {
     final landTop = screen.height - Landscape.landFor(screen);
     final water = Landscape.waterFor(screen);
     final waterBottom = screen.height - Landscape.heightFor(screen) * .12;
-    final shoreTop = screen.height - Landscape.heightFor(screen) * .66;
+    final shoreTop = screen.height - Landscape.heightFor(screen) * 1.04;
     final behind = (model.scene, dark, options.fridayNight, options.mosque, programs);
     final pond = PondPainter(
       screen: screen,

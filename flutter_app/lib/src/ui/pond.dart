@@ -159,7 +159,7 @@ class PondPainter extends CustomPainter {
       () => bake(Size(size.width, strip), scale, mark: kMark, (c) {
         c.translate(0, strip - top);
         paintBehind(c, screen);
-        _land.paintLand(c);
+        _land.paintMirrored(c, flat: 1.18);
       }),
     );
     final t = SkyClock.shared.seconds;
