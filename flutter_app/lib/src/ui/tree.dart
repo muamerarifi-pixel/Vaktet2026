@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import 'relief.dart';
+import 'tree_foot.dart';
 
 /// What the tree looks like now: how much of it is in leaf, the season's extras, and its colours in this light.
 class TreeLook {
@@ -321,10 +322,12 @@ class BigTree {
       var i = first;
       while (true) {
         final n = nodes[i];
-        points.add(n.p);
-        // the trunk spreads into its roots
-        final flare = i < 25 ? 1 + .95 * math.exp(n.p.dy / 7.5) + .12 * math.exp(n.p.dy / 24) : 1.0;
-        half.add(n.r * math.min(flare, 2.5));
+        // the trunk widens towards its roots and ends inside them (see [TreeFoot])
+        if (i > 24 || n.p.dy < -.6) {
+          points.add(n.p);
+          final wide = i > 24 ? 1.0 : TreeFoot.trunk(-n.p.dy) / 3.5;
+          half.add(n.r * (1 + (wide - 1) * .86));
+        }
         if (n.kids.isEmpty) break;
         var big = n.kids.first;
         for (final k in n.kids) {
@@ -336,25 +339,6 @@ class BigTree {
         i = big;
       }
       if (points.length > 1) limbs.add((points: points, half: half, thick: half.reduce(math.max)));
-    }
-    // its roots: they leave the trunk well above the ground, run out along it and go under
-    for (final (to, bend, w) in const [
-      (Offset(-20, 3.8), Offset(-4.6, 1.2), 1.9),
-      (Offset(19, 4.1), Offset(4.9, 1.0), 2.0),
-      (Offset(-12.5, 6.4), Offset(-3.4, 2.2), 1.7),
-      (Offset(12, 6.8), Offset(3.4, 2.4), 1.7),
-      (Offset(-1.5, 7.6), Offset(-1.2, 2.6), 1.7),
-    ]) {
-      final from = Offset(to.dx * .10, -8.5);
-      final points = <Offset>[], half = <double>[];
-      for (var i = 0; i <= 14; i++) {
-        final s = i / 14, u = 1 - s;
-        // a root is never quite straight
-        final wave = math.sin(s * 7 + to.dx) * .45 * s * u * 4;
-        points.add(from * (u * u) + bend * (2 * u * s) + to * (s * s) + Offset(0, wave * .5));
-        half.add(w * math.pow(1 - s, .75) + .10);
-      }
-      limbs.add((points: points, half: half, thick: .79));
     }
     limbs.sort((a, b) => b.thick.compareTo(a.thick));
 
@@ -536,17 +520,28 @@ class BigTree {
     _shadow(canvas, look);
     _fallenLeaves(canvas, look);
     _reeds(canvas, look, front: false);
+    _reeds(canvas, look, front: true);
     // the leaves behind the limbs
     _foliage(canvas, look, 0, .34);
     _wood(canvas, look);
+    TreeFoot.shared.paint(
+      canvas,
+      bark: look.bark,
+      lit: look.barkLit,
+      shine: look.lit,
+      dark: Color.lerp(look.bark, look.ground, .75)!,
+      side: look.side.abs() < .15 ? .15 * (look.side < 0 ? -1 : 1) : look.side,
+      snowColor: look.snowColor,
+      // as much as lies on the ground round it: at night that is hardly seen
+      snow: look.snow * (.22 + .78 * look.day),
+    );
     _foliage(canvas, look, .34, 1.01);
     if (look.blossom > .02) _bloom(canvas, look);
     _stones(canvas, look);
-    _reeds(canvas, look, front: true);
     _grass(canvas, look);
   }
 
-  /// Its weight on the ground: dark close round the foot, and a long soft shadow away from the light.
+  /// The shade of its crown on the ground, away from the light.
   void _shadow(Canvas canvas, TreeLook look) {
     void pool(Offset at, double wide, double flat, double much) {
       canvas.save();
@@ -570,39 +565,52 @@ class BigTree {
       canvas.restore();
     }
 
-    pool(Offset(-look.side * 17, 4.6), 46, .115, .16 + .26 * look.lit);
-    pool(const Offset(0, 4.2), 23, .22, .62);
+    pool(Offset(-look.side * 15, 1.2), 44, .15, .12 + .22 * look.lit);
   }
 
-  /// The grass that grows round its foot and over its roots, so it stands in the ground and not on it.
+  /// The grass that grows round its foot: between the roots, over the ends of them and before the trunk, so it stands in
+  /// the ground and not on it.
   void _grass(Canvas canvas, TreeLook look) {
     final rnd = math.Random(912);
     final blades = Blades();
     final bare = 1 - .45 * look.snow;
-    for (var row = 0; row < 4; row++) {
-      final down = 2.4 + row * 2.0;
-      for (var x = -31.0; x < 31; x += .34 + rnd.nextDouble() * .42) {
-        // thick where the roots go under, open before the trunk
-        final edge = ((x.abs() - 5) / 13).clamp(0.0, 1.0);
-        final fade = ((31 - x.abs()) / 9).clamp(0.0, 1.0);
-        final clump = valueNoise(x * .28, row * 3.1, 5);
-        if (clump * (.35 + .75 * math.max(edge, row / 4)) * fade * bare < .27) continue;
-        final y = down + rnd.nextDouble() * 1.7 - (x * x) * .0011;
-        final tall = (1.5 + 3.6 * clump * rnd.nextDouble()) * (.75 + .25 * bare);
-        final lit = (.25 + .75 * rnd.nextDouble()) * (1 - .13 * row);
-        blades.add(
-          x,
-          y,
-          tall,
-          (rnd.nextDouble() - .45) * tall * .8,
-          .20 + .10 * rnd.nextDouble(),
-          Color.lerp(look.turf, look.ground, .55)!,
-          Color.lerp(look.turf, look.turfLit, lit)!,
-        );
-      }
+    for (final (at, wood) in _tufts) {
+      final (x, near) = (at.dx, at.dy);
+      final clump = valueNoise(x * .34 + 20, near * .22 + 20, 5);
+      final out = ((x.abs() - 12) / 16).clamp(0.0, 1.0);
+      // close against the wood it is thick; farther out it goes over into the grass of the shore
+      if (rnd.nextDouble() > (clump * 1.05 + .30 * wood) * bare * (1 - out)) continue;
+      final tall = (1.0 + 2.5 * clump * (.4 + .8 * rnd.nextDouble())) * (.72 + .28 * bare);
+      final lit = (.10 + .75 * rnd.nextDouble()) * (1 - .35 * wood);
+      blades.add(
+        x,
+        near * TreeFoot.tilt + .25,
+        tall,
+        (rnd.nextDouble() - .45) * tall * .9,
+        .20 + .12 * rnd.nextDouble(),
+        Color.lerp(look.turf, look.ground, .22 + .30 * wood)!,
+        Color.lerp(look.turf, look.turfLit, .15 + .85 * lit)!,
+      );
     }
     blades.paint(canvas);
   }
+
+  /// Where grass can grow round the foot, from the back to the front, and how close to the wood that is (0–1).
+  static final List<(Offset, double)> _tufts = () {
+    final rnd = math.Random(77);
+    final out = <(Offset, double)>[];
+    for (var k = 0; k < 2600; k++) {
+      final x = (rnd.nextDouble() * 2 - 1) * 28, near = -8 + 36 * rnd.nextDouble();
+      if (TreeFoot.height(x, near) > .30) continue;
+      final round = [
+        for (final (dx, dz) in const [(1.4, 0.0), (-1.4, 0.0), (0.0, 2.2), (0.0, -2.2)])
+          TreeFoot.height(x + dx, near + dz),
+      ].reduce(math.max);
+      out.add((Offset(x, near), (round / 1.4).clamp(0.0, 1.0)));
+    }
+    out.sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
+    return out;
+  }();
 
   void _wood(Canvas canvas, TreeLook look) {
     final thick = Path(), fine = Path();
@@ -617,7 +625,7 @@ class BigTree {
         ..shader = ui.Gradient.linear(
           const Offset(0, -100),
           const Offset(0, 5),
-          [look.bark, look.bark, Color.lerp(look.bark, look.ground, .55)!],
+          [look.bark, look.bark, Color.lerp(look.bark, look.ground, .22)!],
           const [0, .74, 1],
         ),
     );
@@ -649,15 +657,21 @@ class BigTree {
     final rnd = math.Random(31);
     final trunk = limbs.first;
     final grain = Path();
-    for (var k = 0; k < 9; k++) {
-      final f = (k + .5) / 9 * 2 - 1;
-      final from = rnd.nextInt(5);
-      final to = math.min(trunk.points.length - 1, from + 10 + rnd.nextInt(14));
-      for (var i = from; i < to; i++) {
-        final d = trunk.points[math.min(i + 1, trunk.points.length - 1)] - trunk.points[math.max(0, i - 1)];
-        final nrm = Offset(-d.dy, d.dx) / math.max(d.distance, .001);
-        final p = trunk.points[i] + nrm * (trunk.half[i] * (f * .86 + .10 * math.sin(i * .9 + k * 2.1)));
-        i == from ? grain.moveTo(p.dx, p.dy) : grain.lineTo(p.dx, p.dy);
+    for (var k = 0; k < 11; k++) {
+      final f = (k + .5) / 11 * 2 - 1;
+      // short cracks one over the other, all running up the trunk, none across another
+      var i = rnd.nextInt(3);
+      while (i < trunk.points.length - 4) {
+        final to = math.min(trunk.points.length - 1, i + 3 + rnd.nextInt(5));
+        final shift = f + (rnd.nextDouble() - .5) * .10;
+        for (var j = i; j <= to; j++) {
+          final d = trunk.points[math.min(j + 1, trunk.points.length - 1)] - trunk.points[math.max(0, j - 1)];
+          final nrm = Offset(-d.dy, d.dx) / math.max(d.distance, .001);
+          // round the trunk they crowd towards its sides
+          final p = trunk.points[j] + nrm * (trunk.half[j] * math.sin(shift * 1.35) * .96);
+          j == i ? grain.moveTo(p.dx, p.dy) : grain.lineTo(p.dx, p.dy);
+        }
+        i = to + 1 + rnd.nextInt(3);
       }
     }
     canvas.drawPath(
@@ -665,7 +679,7 @@ class BigTree {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = .34
-        ..color = look.ground.withValues(alpha: .28 + .30 * look.day),
+        ..color = Color.lerp(look.bark, const Color(0xFF000000), .62)!.withValues(alpha: .30 + .22 * look.day),
     );
     canvas.restore();
 
@@ -794,11 +808,10 @@ class BigTree {
   }
 
   static const _stoneList = <(Offset, double, double, double)>[
-    (Offset(-21.5, 3.0), 3.4, 1.7, -.08),
-    (Offset(-16.6, 3.7), 2.1, 1.1, .09),
-    (Offset(15.0, 3.6), 3.7, 1.8, .06),
-    (Offset(20.8, 3.2), 2.3, 1.2, -.10),
-    (Offset(25.4, 3.9), 1.7, .9, .05),
+    (Offset(-29.5, 1.4), 2.9, 1.4, -.06),
+    (Offset(-25.8, 2.6), 1.7, .8, .09),
+    (Offset(26.2, 4.6), 3.1, 1.5, .05),
+    (Offset(30.6, 3.8), 1.6, .8, -.08),
   ];
 
   void _stones(Canvas canvas, TreeLook look) {
@@ -818,13 +831,17 @@ class BigTree {
           ).createShader(rect),
       );
       if (look.snow > .05) {
-        canvas.save();
-        canvas.clipRect(Rect.fromLTRB(-rx, -ry - 1, rx, -ry * .25));
+        final white = look.snowColor.withValues(alpha: look.snowColor.a * .8 * look.snow * (.35 + .65 * look.day));
         canvas.drawOval(
-          rect.translate(0, -.35),
-          Paint()..color = look.snowColor.withValues(alpha: look.snowColor.a * .8 * look.snow),
+          rect,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(0, -ry),
+              Offset(0, ry),
+              [white, white, white.withValues(alpha: 0)],
+              const [0, .28, .62],
+            ),
         );
-        canvas.restore();
       }
       canvas.restore();
     }
@@ -834,7 +851,7 @@ class BigTree {
   static final List<(double, double, double, double, bool, bool)> _reedList = () {
     final rnd = math.Random(58);
     final out = <(double, double, double, double, bool, bool)>[];
-    for (final (x, n, lean) in const [(-25.0, 9, -1.0), (22.0, 12, 1.0)]) {
+    for (final (x, n, lean) in const [(-36.0, 10, -1.0), (33.0, 13, 1.0)]) {
       for (var i = 0; i < n; i++) {
         final d = (rnd.nextDouble() - .5) * 11;
         out.add((
@@ -854,21 +871,23 @@ class BigTree {
     final blades = Path(), plumes = Path();
     for (final (x, height, lean, wid, plume, isFront) in _reedList) {
       if (isFront != front) continue;
-      final tip = Offset(x + lean, 3.2 - height), ctrl = Offset(x + lean * .30, 3.2 - height * .58);
+      // at the water's edge, a step behind the tree
+      final foot = x < 0 ? -5.4 : -1.4;
+      final tip = Offset(x + lean, foot - height), ctrl = Offset(x + lean * .30, foot - height * .58);
       blades
-        ..moveTo(x - wid * .5, 3.6)
+        ..moveTo(x - wid * .5, foot + .4)
         ..quadraticBezierTo(ctrl.dx - wid * .3, ctrl.dy, tip.dx, tip.dy)
-        ..quadraticBezierTo(ctrl.dx + wid * .3, ctrl.dy, x + wid * .5, 3.6)
+        ..quadraticBezierTo(ctrl.dx + wid * .3, ctrl.dy, x + wid * .5, foot + .4)
         ..close();
       if (plume) {
         final d = tip - ctrl;
         final u = d / math.max(d.distance, .01), n = Offset(-u.dy, u.dx);
         final m = tip - u * 1.2;
-        final foot = tip - u * 4.0, top = tip + u * .9;
+        final low = tip - u * 4.0, top = tip + u * .9;
         plumes
-          ..moveTo(foot.dx, foot.dy)
+          ..moveTo(low.dx, low.dy)
           ..quadraticBezierTo(m.dx + n.dx * 1.0, m.dy + n.dy * 1.0, top.dx, top.dy)
-          ..quadraticBezierTo(m.dx - n.dx * 1.0, m.dy - n.dy * 1.0, foot.dx, foot.dy)
+          ..quadraticBezierTo(m.dx - n.dx * 1.0, m.dy - n.dy * 1.0, low.dx, low.dy)
           ..close();
       }
     }

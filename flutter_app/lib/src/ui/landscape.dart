@@ -217,8 +217,8 @@ class Landscape {
   Path _treetops(double Function(double X) at, double tall, int seed) {
     final rnd = math.Random(seed);
     final path = Path()..moveTo(x(-6), y(_waterV + 2));
-    // a tree is about two fifths as wide as it is tall; a unit across is not as wide as one up
-    final wide = tall * .40 * u / (w / 400);
+    // a crown is more than half as wide as it is tall; a unit across is not as wide as one up
+    final wide = tall * .62 * u / (w / 400);
     var X = -6.0;
     while (X < 406) {
       final clump = .62 + .38 * math.sin(X * .11 + seed) * math.sin(X * .043 + seed * 2.1);
@@ -501,6 +501,7 @@ class Landscape {
         dark: dim(Color.lerp(rock, _shadowAir, .30 + .24 * _day)!),
         snowLit: dim(snow),
         snowDark: dim(Color.lerp(Color.lerp(rock, snow, .50)!, _shadowAir, .20 * _day)!),
+        wood: dim(_layer(Color.lerp(_ink, turf, .55 * _day)!, .62)),
         air: dim(_air),
         haze: .70,
         mist: dim(mist),
@@ -523,41 +524,58 @@ class Landscape {
           ..color = sun.withValues(alpha: .20 * glow),
       );
     }
-    _mistBand(canvas, next + 1, 1);
+    _mistBand(canvas, next + 1, .6);
   }
 
-  /// A wooded ridge: rows of treetops one before the other, larger and darker as they come nearer, the first ones fading
-  /// into the mist.
+  static final Meshes _forestMeshes = Meshes();
+
+  /// Where each wooded ridge ends at the bottom, behind the next one or at the water.
+  static double _woodBottom(int i) => i == _woods.length - 1 ? _waterV : _mean(_woods[i + 1].$1) + 5;
+
+  /// A tree of ten metres on the far shore; up on the ridges they are farther, and smaller.
+  static final double _farTree = 10 * metre(_waterV);
+  static double _treeOn(int i, double t) =>
+      i == _woods.length - 1 ? _farTree * (.36 + .52 * t) : _farTree * (.26 + .20 * t);
+
+  static final List<Forest> _forests = [
+    for (var i = 0; i < _woods.length; i++)
+      Forest(
+        (X) => _on(_woods[i].$1, X),
+        _woodBottom(i),
+        _woods[i].$2,
+        i == _woods.length - 1 ? 2600 : 5200,
+        _treeOn(i, 0),
+        _treeOn(i, 1),
+      ),
+  ];
+
+  /// A wooded ridge: trees one before the other down its slope, lit where a fold of it turns towards the light, the
+  /// lowest a little lost in the mist.
   void _wood(Canvas canvas, int i) {
     final (line, seed) = _woods[i];
     final last = i == _woods.length - 1;
-    final bottom = last ? _waterV : _mean(_woods[i + 1].$1) + 1;
-    final c = _layer(_ink, .74 + .1 * i);
-    final shine = _day > .3 ? Color.lerp(const Color(0xFFFFF0CE), const Color(0xFFFFAE66), warm)! : _mist;
-    final high = Color.lerp(c, shine, (.10 * _day + .05 + .06 * moonlight) * (last ? 1 : .8))!;
-    final foot = Color.lerp(c, _mist, _mistDepth * (last ? .22 : .85))!;
-    // on the far shore a tree of ten metres; up on the ridges they are farther, and smaller
-    final near = 10 * metre(_waterV), rows = last ? 6 : 3;
-    for (var r = 0; r < rows; r++) {
-      final t = r / rows;
-      final tall = last ? near * (.36 + .64 * t) : near * (.24 + .08 * r);
-      final reach = last ? 1.0 : .42;
-      final color = last ? Color.lerp(high, c, (t * 1.5).clamp(0.0, 1.0))! : Color.lerp(high, foot, t * .62)!;
-      double at(double X) {
-        final top = _on(line, X);
-        return top + (bottom - top) * t * reach + (r == 0 ? 0 : 1.1 * math.sin(X * .05 + r * 2.3));
-      }
-
-      canvas.drawPath(
-        _treetops(at, tall, seed + r * 13),
-        Paint()
-          ..shader = ui.Gradient.linear(Offset(0, y(_peak(line) - 2)), Offset(0, y(bottom)), [
-            dim(color),
-            dim(Color.lerp(color, foot, last ? .55 : .9)!),
-          ]),
-      );
-    }
-    _mistBand(canvas, bottom, last ? .4 : .9 - .2 * i);
+    final bottom = _woodBottom(i);
+    final base = _layer(Color.lerp(_ink, turf, .30 * _day)!, .70 + .14 * i);
+    final shine = _day > .3 ? Color.lerp(const Color(0xFFEFE9B4), const Color(0xFFFFAE66), warm)! : _mist;
+    final lit = Color.lerp(base, shine, .24 * _day + (.09 + .14 * moonlight) * (1 - _day))!;
+    final dark = Color.lerp(base, Color.lerp(_ink, _shadowAir, .4)!, .55)!;
+    final foot = Color.lerp(base, _mist, _mistDepth * (last ? .30 : .62))!;
+    canvas.drawPath(
+      _treetops((X) => _on(line, X), _treeOn(i, 0) * 1.15, seed),
+      Paint()
+        ..shader = ui.Gradient.linear(Offset(0, y(_peak(line) - 2)), Offset(0, y(bottom)), [
+          dim(Color.lerp(base, dark, .3)!),
+          dim(foot),
+        ]),
+    );
+    final (l, d, f) = (dim(lit), dim(dark), dim(foot));
+    final side = _side > 0 ? 1.0 : -1.0;
+    canvas.drawVertices(
+      _forestMeshes.of((size, i, l, d, f, side), () => _forests[i].mesh(w, y, u, l, d, f, side, last ? .45 : .85)),
+      BlendMode.dst,
+      Paint(),
+    );
+    _mistBand(canvas, bottom, last ? .35 : .55);
   }
 
   /// A soft band of mist lying at [v], thickest at the bottom.
