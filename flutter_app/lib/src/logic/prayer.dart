@@ -256,14 +256,6 @@ NextCardModel nextCard({required int now, required Day day, required List<Prayer
     );
   }
 
-  String? altText;
-  int? altTarget;
-  // After midnight, while waiting for Imsaku, also show when Sabahu can be prayed.
-  if (next.key == PrayerKey.imsak && intro != 'Nesër') {
-    final sabah = rowOf(rows, PrayerKey.sabah);
-    altText = 'Sabahu mund të falet në ${fmtTime(sabah.local)}, pas';
-    altTarget = sabah.instant;
-  }
   String? currentPrayerText;
   final imsak = rowOf(rows, PrayerKey.imsak);
   final sabah = rowOf(rows, PrayerKey.sabah);
@@ -323,8 +315,6 @@ NextCardModel nextCard({required int now, required Day day, required List<Prayer
     time: fmtTime(next.local),
     countdownLabel: 'deri në fillim',
     target: next.instant,
-    altText: altText,
-    altTarget: altTarget,
     currentPrayerText: currentPrayerText,
     endsAt: cur?.end,
     ending: ending,

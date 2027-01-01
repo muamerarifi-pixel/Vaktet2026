@@ -554,12 +554,10 @@ void main() {
     c.dispose();
   });
 
-  testWidgets('after midnight, when Sabahu can be prayed is a small line at the bottom', (tester) async {
+  testWidgets('after midnight there is no line about when Sabahu can be prayed', (tester) async {
     // 03:30 in Kosovo
     final c = await _open(tester, at: DateTime.utc(2026, 10, 3, 1, 30).millisecondsSinceEpoch);
-    final line = find.textContaining('Sabahu mund të falet në 05:13, pas');
-    expect(line, findsOneWidget);
-    expect(tester.getTopLeft(line).dy, greaterThan(600)); // at the bottom, not in the middle of the sky
+    expect(find.textContaining('mund të falet'), findsNothing);
     await _close(tester);
     c.dispose();
   });

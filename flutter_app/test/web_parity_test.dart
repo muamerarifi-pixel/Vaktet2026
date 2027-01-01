@@ -47,7 +47,9 @@ void main() {
       check('countdown', fmtCount(card.target - now), s['cd'], s);
       check('countdown label', card.countdownLabel, s['cdl'], s);
       check('forbidden', card.forbidden, s['forbid'], s);
-      final alt = s['alt'] as List?;
+      // the web app also says when Sabahu can be prayed; here that line was taken out
+      var alt = s['alt'] as List?;
+      if (alt != null && '${alt.first}'.startsWith('Sabahu mund të falet')) alt = null;
       check(
         'alt',
         card.altText == null ? null : [card.altText, fmtCount(card.altTarget! - now)].join('|'),
