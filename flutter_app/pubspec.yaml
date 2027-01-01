@@ -1,7 +1,7 @@
 name: vaktet
 description: "Vaktet – kohët e namazit në Kosovë sipas Takvimit të Bashkësisë Islame të Kosovës. Punon pa internet."
 publish_to: 'none'
-version: 1.10.6+56
+version: 1.11.0+57
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
@@ -40,6 +40,13 @@ flutter:
     - family: JetBrainsMono
       fonts:
         - asset: assets/fonts/JetBrainsMono.ttf
+    # the surahs: Arabic, and Nunito with the letters for its sounds (ḥ, ṣ, ṭ …)
+    - family: VaktetAmiri
+      fonts:
+        - asset: assets/fonts/Amiri-Quran.ttf
+    - family: VaktetSuret
+      fonts:
+        - asset: assets/fonts/NunitoSuret.ttf
     # the countdown's own faces: digits and colon only (assets/fonts/countdown, OFL)
     - family: VaktetManrope
       fonts:

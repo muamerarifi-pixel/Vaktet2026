@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../logic/format.dart';
+import '../logic/prayer.dart' show PrayerKey;
 import '../state/app_controller.dart';
 import '../state/notification_service.dart';
 import 'bakes.dart';
@@ -26,6 +27,7 @@ import 'svg_icon.dart';
 import 'text.dart';
 import 'tree_interaction.dart';
 import 'today_view.dart';
+import 'suret.dart';
 import 'umrah_guide.dart';
 import 'warm_up.dart';
 import 'widgets.dart';
@@ -486,6 +488,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver, Ticker
               (_) => settingsSheet(c),
               if (c.on(Feature.muhasebe)) (_) => muhasebeSheet(c),
               (_) => umrahGuideSheet(c),
+              (_) => suretSheet(c, PrayerKey.asr),
               (_) => SkyTimesSheet(controller: c),
               (_) => _monthPage(c, header),
             ],

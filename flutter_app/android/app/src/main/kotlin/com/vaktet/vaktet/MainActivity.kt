@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.embedding.engine.FlutterEngine
@@ -95,6 +96,12 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "screen" -> result.success(screenState())
+                    // while a surah is read, the screen stays on
+                    "keepAwake" -> {
+                        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (call.argument<Boolean>("on") == true) window.addFlags(flag) else window.clearFlags(flag)
+                        result.success(true)
+                    }
                     "updateWidget" -> {
                         @Suppress("UNCHECKED_CAST")
                         val items = call.argument<List<Map<String, Any>>>("items") ?: emptyList()

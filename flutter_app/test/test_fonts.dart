@@ -13,6 +13,8 @@ Future<void> loadAppFonts() async {
     ('Nunito', 'Nunito.ttf'),
     ('Lora', 'Lora.ttf'),
     ('JetBrainsMono', 'JetBrainsMono.ttf'),
+    ('VaktetAmiri', 'Amiri-Quran.ttf'),
+    ('VaktetSuret', 'NunitoSuret.ttf'),
   ]) {
     final bytes = await File('assets/fonts/$file').readAsBytes();
     final loader = FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)));

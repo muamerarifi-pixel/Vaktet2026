@@ -9,6 +9,7 @@ import '../logic/day.dart';
 import '../logic/muhasebe.dart';
 import '../logic/prayer.dart';
 import 'muhasebe_store.dart';
+import 'suret_look.dart';
 import 'notification_service.dart';
 
 enum ThemeChoice { auto, light, dark }
@@ -129,6 +130,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     for (final p in NotifyPrayer.values) {
       _notifyPrayers[p] = prefs.getBool(p.prefKey) ?? p.byDefault;
     }
+    suret = SuretLook(prefs);
     muhasebe = MuhasebeStore(prefs)..addListener(_muhasebeChanged);
     now = _nowForCity();
     today = cityToday(now, city.fixedUtcOffsetMin);
@@ -243,6 +245,9 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Completed checklist step IDs in the offline Umrah guide.
   late Set<String> umrahStepsDone;
+
+  /// How the surahs of the prayers are shown.
+  late final SuretLook suret;
 
   /// The nightly account's notes (shown only with [Feature.muhasebe] on).
   late final MuhasebeStore muhasebe;
@@ -393,6 +398,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     stop();
     muhasebe.dispose();
+    suret.dispose();
     lookNotifier.dispose();
     settingsVersion.dispose();
     _time.dispose();

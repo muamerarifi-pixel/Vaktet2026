@@ -11,6 +11,7 @@ import 'glass.dart';
 import 'muhasebe.dart';
 import 'next_card.dart';
 import 'sky.dart';
+import 'suret.dart';
 import 'svg_icon.dart';
 import 'text.dart';
 import 'umrah_guide.dart';
@@ -562,6 +563,7 @@ class SkyTimesSheet extends StatelessWidget {
                   isNext: identical(row, model.nextRow),
                   isPast: model.isPast(row, now),
                   kaza: c.kazaOf(row.key),
+                  onTap: hasSuret(row.key, umrah: c.city.isUmrah) ? () => showSuret(context, c, row.key) : null,
                 ),
             if (c.city.isUmrah) _KosovoTimeRow(nowUtcMs: c.now, cityOffsetMin: c.city.fixedUtcOffsetMin ?? 180),
             if (model.alarm != null) _SkyAlarmRow(alarm: model.alarm!),
@@ -577,9 +579,12 @@ class SkyTimesSheet extends StatelessWidget {
 }
 
 class _SkyTimeRow extends StatelessWidget {
-  const _SkyTimeRow({required this.row, required this.isNext, required this.isPast, this.kaza = 0});
+  const _SkyTimeRow({required this.row, required this.isNext, required this.isPast, this.kaza = 0, this.onTap});
 
   final PrayerRow row;
+
+  /// Opens the surahs of this prayer (not for Imsaku and the sunrise).
+  final VoidCallback? onTap;
 
   /// How many of this prayer are still owed (Muhasebe).
   final int kaza;
@@ -590,36 +595,45 @@ class _SkyTimeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _white.withValues(alpha: isPast ? .5 : 1);
     final weight = isNext ? 880.0 : (isPast ? 650.0 : 750.0);
+    final label = '${row.name} ${fmtTime(row.local)}${kaza > 0 ? ', $kaza kaza' : ''}';
+    final line = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: BoxDecoration(
+        color: isNext ? const Color(0x2EFFFFFF) : null,
+        borderRadius: BorderRadius.circular(Shape.inner),
+        border: isNext ? Border.all(color: const Color(0x33FFFFFF)) : null,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(row.name, style: vt(16.5, weight, color: color, height: 1.4)),
+                ),
+                if (onTap != null) ...[
+                  const SizedBox(width: 5),
+                  SvgIcon(VIcon.stepNext, size: 12, color: _white.withValues(alpha: isPast ? .34 : .6)),
+                ],
+                if (kaza > 0) ...[const SizedBox(width: 8), KazaChip(count: kaza)],
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(fmtTime(row.local), style: vt(17.5, weight, color: color, ls: .01, height: 1.4)),
+        ],
+      ),
+    );
     return Semantics(
       container: true,
-      label: '${row.name} ${fmtTime(row.local)}${kaza > 0 ? ', $kaza kaza' : ''}',
+      label: label,
+      button: onTap != null,
+      hint: onTap == null ? null : 'Suret e këtij namazi',
+      onTap: onTap,
       excludeSemantics: true,
       selected: isNext,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        decoration: BoxDecoration(
-          color: isNext ? const Color(0x2EFFFFFF) : null,
-          borderRadius: BorderRadius.circular(Shape.inner),
-          border: isNext ? Border.all(color: const Color(0x33FFFFFF)) : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(row.name, style: vt(16.5, weight, color: color, height: 1.4)),
-                  ),
-                  if (kaza > 0) ...[const SizedBox(width: 8), KazaChip(count: kaza)],
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Text(fmtTime(row.local), style: vt(17.5, weight, color: color, ls: .01, height: 1.4)),
-          ],
-        ),
-      ),
+      child: onTap == null ? line : Tap(onTap: onTap!, label: label, child: line),
     );
   }
 }
